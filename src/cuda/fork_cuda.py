@@ -10,12 +10,10 @@ import argparse
 from array import array
 import ctypes as ct
 from ctypes.util import find_library
-from itertools import product
 import hashlib
 import json
 import os
 from pathlib import Path
-import sys
 import time
 
 
@@ -27,10 +25,17 @@ STRING = ct.c_char_p
 LOW64 = (1 << 64) - 1
 
 
+class CudaError(RuntimeError):
+    def __init__(self, function, status):
+        self.operation = function.__name__
+        self.status = status
+        super().__init__(f"{self.operation} returned status {status}")
+
+
 def checked(function, *args):
     status = function(*args)
     if status:
-        raise RuntimeError(f"{function.__name__} returned status {status}")
+        raise CudaError(function, status)
 
 
 def load_nvrtc(explicit_path):
@@ -189,13 +194,29 @@ def undominated(holes, choices, masks, period, gap):
 
 
 def append_table(length, words, period, gap, phases, hit_masks, columns, supports):
-    masks = [hit_masks[a] for a in phases]
-    masks.extend([0] * (64 - len(masks)))
+    """Store 96 hit columns per pass and a two-word phase mask for each cell."""
+    if not 1 <= len(phases) <= 96:
+        raise ValueError("the CUDA kernel supports 1..96 candidate phases per pass")
+    masks = [hit_masks[a] for a in phases] + [0] * (96 - len(phases))
     for w in range(words):
         columns.extend((mask >> (64 * w)) & LOW64 for mask in masks)
     mapped = {a: 1 << i for i, a in enumerate(phases)}
     residues = [mapped.get(r, 0) | mapped.get((r - gap) % period, 0) for r in range(period)]
-    supports.extend((residues * ((length + period - 1) // period))[:length])
+    for cell in range(length):
+        support = residues[cell % period]
+        supports.extend((support & LOW64, support >> 64))
+    return mapped
+
+
+def valid_cover(phases, length, periods, gaps, mode):
+    if len(phases) != len(periods) or any(not 0 <= a < p for a, p in zip(phases, periods)):
+        return False
+
+    def hit(x):
+        return any((x - a) % p in (0, gap) for a, p, gap in zip(phases, periods, gaps))
+
+    return ((mode == "free" or not hit(-1)) and (mode != "both" or not hit(length))
+            and all(hit(x) for x in range(length)))
 
 
 def search_partition(gpu, length, periods, gaps, fixed, shared, wide, roots, phase_lists,
@@ -203,44 +224,38 @@ def search_partition(gpu, length, periods, gaps, fixed, shared, wide, roots, pha
     words = (length + 63) // 64
     tail = shared + wide
     passes = len(tail)
-    stride = 8 * (5 * words + passes + 1)
+    stride = 8 * (7 * words + 2 * passes + 1)
     columns = array("Q")
     supports = array("Q")
     slots = {}
-    for j in shared:
-        choices = phase_lists[j]
-        append_table(length, words, periods[j], gaps[j], choices, hit_masks[j], columns, supports)
-        slots[j] = {a: 1 << i for i, a in enumerate(choices)}
-
+    for j in tail:
+        slots[j] = append_table(length, words, periods[j], gaps[j], phase_lists[j], hit_masks[j],
+                                columns, supports)
     states = array("Q")
-    root_choices = []
-    full_mask = (1 << passes) - 1
-    for holes, prefix in roots:
-        choices = {j: undominated(holes, phase_lists[j], hit_masks[j], periods[j], gaps[j])
-                   for j in tail}
-        domains = [sum(slots[j][a] for a in choices[j]) for j in shared]
+    for index, (holes, _) in enumerate(roots):
+        domains = []
+        for j in tail:
+            choices = undominated(holes, phase_lists[j], hit_masks[j], periods[j], gaps[j])
+            domains.append(sum(slots[j][a] for a in choices))
         hole_words = [(holes >> (64 * w)) & LOW64 for w in range(words)]
-        groups = [[choices[j][i:i + 64] for i in range(0, len(choices[j]), 64)] for j in wide]
-        # Most wide passes now fit in one word. Split every exceptional list exhaustively.
-        for partition in product(*groups):
-            for j, phases in zip(wide, partition):
-                append_table(length, words, periods[j], gaps[j], phases, hit_masks[j], columns, supports)
-            index = len(root_choices)
-            root_choices.append((prefix, partition))
-            states.extend(hole_words)
-            states.extend(domains)
-            states.extend((1 << len(phases)) - 1 for phases in partition)
-            states.append((index << 32) | full_mask)
-            states.extend(hole_words + hole_words + [0] * (2 * words))
+        states.extend(hole_words)
+        states.extend(domain & LOW64 for domain in domains)
+        states.append((index << 32) | ((1 << passes) - 1))
+        states.extend(domain >> 64 for domain in domains)
+        # Six binary planes. Each uncovered cell starts with weight 7.
+        states.extend(3 * hole_words + [0] * (3 * words))
 
     driver = gpu.driver
-    top = len(root_choices)
-    capacity = max(top + 128 * batch, 1024)
+    top = len(roots)
+    capacity = max(top + 8 * batch, 1024)
+    max_children = 2 * passes
     stack = gpu.allocate(stride * capacity)
-    scratch = gpu.allocate(stride * batch * 64)
+    scratch = gpu.allocate(stride * batch * max_children)
     dc, ds = gpu.upload(columns), gpu.upload(supports)
     checked(driver.cuMemcpyHtoD_v2, stack, PTR(states.buffer_info()[0]), SIZE(len(states) * 8))
-    counter, winner, answer = gpu.allocate(4), gpu.allocate(4), gpu.allocate(stride)
+    counter, answer = gpu.allocate(8), gpu.allocate(stride)
+    winner = WORD(counter.value + 4)
+    control = (ct.c_uint32 * 2)()
     checked(driver.cuMemsetD32_v2, winner, 0, SIZE(1))
     nodes = 0
     started = time.monotonic()
@@ -254,28 +269,28 @@ def search_partition(gpu, length, periods, gaps, fixed, shared, wide, roots, pha
         pointers = (PTR * len(args))(*(ct.cast(ct.byref(a), PTR) for a in args))
         checked(driver.cuMemsetD32_v2, counter, 0, SIZE(1))
         checked(driver.cuLaunchKernel, gpu.kernel, (count + 3) // 4, 1, 1, 128, 1, 1, 0, PTR(), pointers, None)
-        children, found = INT(), INT()
-        checked(driver.cuMemcpyDtoH_v2, ct.byref(children), counter, SIZE(4))
-        checked(driver.cuMemcpyDtoH_v2, ct.byref(found), winner, SIZE(4))
+        checked(driver.cuMemcpyDtoH_v2, ct.byref(control), counter, SIZE(8))
         nodes += count
-        if found.value:
+        if control[1] not in (0, 1):
+            raise RuntimeError("CUDA solver exceeded the per-state search frontier bound")
+        if control[1]:
             state = array("Q", [0]) * (stride // 8)
             checked(driver.cuMemcpyDtoH_v2, PTR(state.buffer_info()[0]), answer, SIZE(stride))
             result = [None] * len(periods)
-            prefix, partition = root_choices[state[words + passes] >> 32]
+            _, prefix = roots[state[words + passes] >> 32]
             for j, a in zip(fixed, prefix):
                 result[j] = a
-            options = [phase_lists[j] for j in shared] + list(partition)
-            for j, choices, domain in zip(tail, options, state[words:words + passes]):
-                result[j] = choices[(domain & -domain).bit_length() - 1]
-            cover = lambda x: any((x - a) % p in (0, d) for a, p, d in zip(result, periods, gaps))
-            if (not all(cover(x) for x in range(length)) or
-                (mode != "free" and cover(-1)) or (mode == "both" and cover(length))):
+            for i, j in enumerate(tail):
+                domain = state[words + i] | (state[words + passes + 1 + i] << 64)
+                if not domain or domain.bit_length() > len(phase_lists[j]):
+                    raise RuntimeError("CUDA solver returned an invalid witness domain")
+                result[j] = phase_lists[j][(domain & -domain).bit_length() - 1]
+            if not valid_cover(result, length, periods, gaps, mode):
                 raise RuntimeError("Independent witness check failed")
             return result, nodes
 
-        size = children.value
-        if not 0 <= size <= 64 * count:
+        size = control[0]
+        if not 0 <= size <= max_children * count:
             raise RuntimeError("Invalid frontier size")
         if top + size > capacity:
             capacity = max(2 * capacity, top + size)
@@ -288,21 +303,80 @@ def search_partition(gpu, length, periods, gaps, fixed, shared, wide, roots, pha
         top += size
         now = time.monotonic()
         if now >= next_report:
-            print(f"{nodes:,} states checked, {untouched:,}/{len(root_choices):,} roots untouched, "
+            print(f"{nodes:,} states checked, {untouched:,}/{len(roots):,} roots untouched, "
                   f"{top:,} states on device, {now-started:.1f} s", flush=True)
             next_report = now + 30
     return None, nodes
+
+
+class PeerLedger:
+    """Consume only complete result rows for the same ordered set of roots."""
+
+    def __init__(self, path, forks, length, mode, roots, periods, gaps, fixed):
+        self.path = path
+        self.header = f"FORK_GPU_ROOTS_V1 {forks} {length} {mode} {len(roots)}".encode("ascii")
+        self.length = length
+        self.mode = mode
+        self.roots = roots
+        self.periods = periods
+        self.gaps = gaps
+        self.fixed = fixed
+        self.offset = 0
+        self.exhausted = set()
+        self.witness = None
+
+    def refresh(self):
+        if not self.path.exists():
+            return
+        with self.path.open("rb") as source:
+            header = source.readline()
+            if not header.endswith(b"\n") and self.offset == 0:
+                return
+            if header.strip() != self.header:
+                raise ValueError(f"{self.path}: incompatible CPU result ledger")
+            if self.offset == 0:
+                self.offset = source.tell()
+            if os.fstat(source.fileno()).st_size < self.offset:
+                raise ValueError(f"{self.path}: CPU result ledger was truncated")
+            source.seek(self.offset)
+            while line := source.readline():
+                if not line.endswith(b"\n"):
+                    break
+                kind, index, *values = line.split()
+                index = int(index)
+                phases = list(map(int, values))
+                prefix = tuple(phases[:len(self.fixed)])
+                if not 0 <= index < len(self.roots) or prefix != self.roots[index][1]:
+                    raise ValueError(f"{self.path}: incompatible phase prefix for root {index}")
+                if kind == b"U" and len(phases) == len(self.fixed):
+                    self.exhausted.add(index)
+                elif kind == b"W":
+                    self.witness = phases[len(self.fixed):]
+                    self.check_witness(index, prefix)
+                else:
+                    raise ValueError(f"{self.path}: invalid result for root {index}")
+                self.offset = source.tell()
+
+    def check_witness(self, index, prefix):
+        phases = self.witness
+        if not valid_cover(phases, self.length, self.periods, self.gaps, self.mode):
+            raise ValueError(f"{self.path}: invalid covering witness for root {index}")
+        if tuple(phases[j] for j in self.fixed) != prefix:
+            raise ValueError(f"{self.path}: invalid witness phases for root {index}")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("forks", type=int)
     parser.add_argument("length", type=int)
-    parser.add_argument("--batch", type=int, default=8192)
+    parser.add_argument("--batch", type=int, default=8192,
+                        help="maximum GPU states per launch (default: 8192)")
     parser.add_argument("--root-batch", type=int, default=128,
                         help="base configurations per independently verified checkpoint")
     parser.add_argument("--checkpoint", type=Path,
                         help="save and resume completed root batches in this file")
+    parser.add_argument("--peer-ledger", type=Path, action="append", default=[],
+                        help="read append-only CPU results for this same set of roots")
     parser.add_argument("--nvrtc", help="path to the NVIDIA runtime compiler library")
     edge = parser.add_mutually_exclusive_group()
     edge.add_argument("--island", action="store_true", help="require both neighboring cells to be unhit")
@@ -312,6 +386,8 @@ def main():
             and 1 <= args.root_batch <= 8192):
         parser.error("supported ranges: 4..12 forks, 1..768 cells, batches of 1..65536")
     mode = "both" if args.island else "free" if args.free else "left"
+    if args.peer_ledger and mode == "free":
+        parser.error("--peer-ledger requires the left neighboring cell to be unhit")
     periods = [6*i + sign for i in range(1, args.forks+1) for sign in (-1, 1)]
     gaps = [2*i for i in range(1, args.forks+1) for _ in (-1, 1)]
     fixed = [i for i in (0, 1, 7, 10, 15) if i < len(periods)]
@@ -332,9 +408,15 @@ def main():
     roots = base_configurations(args.length, fixed, allowed, hit_masks, reflection)
     shared = [j for j in tail if len(allowed[j]) <= 64]
     wide = [j for j in tail if len(allowed[j]) > 64]
-    # Reverse the existing LIFO order to visit the hardest prefixes first across batches.
+    # Keep the same root indices as the CPU ledger; sort ties retain their enumeration order.
     roots.reverse()
+    peers = [PeerLedger(path, args.forks, args.length, mode, roots, periods, gaps, fixed)
+             for path in args.peer_ledger]
     signature = dict(forks=args.forks, length=args.length, mode=mode, roots=len(roots))
+    if args.peer_ledger:
+        # A combined checkpoint can include roots proved by the CPU. Keep it
+        # distinct from an independent GPU-only proof and require the same ledgers on resume.
+        signature["peer_ledgers"] = sorted({str(path.resolve()) for path in args.peer_ledger})
     digest = hashlib.sha256()
     for path in (Path(__file__), Path(__file__).with_suffix(".cu")):
         digest.update(path.read_bytes())
@@ -345,33 +427,65 @@ def main():
         if saved["search"] != signature:
             parser.error("checkpoint belongs to a different search or solver version")
         finished, nodes = saved["roots_done"], saved["states"]
-        if not 0 <= finished <= len(roots):
-            parser.error("invalid checkpoint position")
-    gpu = Cuda((args.length + 63)//64, len(tail), args.length, args.nvrtc, len(wide))
+        if (type(finished) is not int or not 0 <= finished <= len(roots)
+                or type(nodes) is not int or nodes < 0):
+            parser.error("invalid counts in checkpoint")
+    gpu = None
+    batch = args.batch
     try:
         print(f"{len(roots):,} base configurations; mode={mode}; {finished:,} already checked", flush=True)
         for offset in range(finished, len(roots), args.root_batch):
-            chunk = roots[offset:offset + args.root_batch]
-            result, count = search_partition(gpu, args.length, periods, gaps, fixed, shared, wide,
-                                             chunk, allowed, hit_masks, args.batch, mode)
-            nodes += count
-            gpu.clear()
+            for peer in peers:
+                peer.refresh()
+            exhausted = set().union(*(peer.exhausted for peer in peers))
+            result = next((peer.witness for peer in peers if peer.witness is not None), None)
+            end = min(offset + args.root_batch, len(roots))
+            chunk = [roots[i] for i in range(offset, end) if i not in exhausted]
+            if result is None and chunk:
+                if gpu is None:
+                    gpu = Cuda((args.length + 63)//64, len(tail), args.length, args.nvrtc, len(wide))
+                while True:
+                    try:
+                        result, count = search_partition(gpu, args.length, periods, gaps, fixed,
+                                                         shared, wide, chunk, allowed, hit_masks,
+                                                         batch, mode)
+                        break
+                    except CudaError as error:
+                        if error.status != 2 or error.operation != "cuMemAlloc_v2" or batch == 1:
+                            raise
+                        gpu.clear()
+                        batch = max(1, batch // 2)
+                        print(f"GPU allocation failed; retrying the same roots with batch={batch}",
+                              flush=True)
+                nodes += count
+                gpu.clear()
             if result is not None:
                 print("covered, left-tooth phases:", *result)
                 break
-            finished = offset + len(chunk)
+            finished = end
             if args.checkpoint:
                 saved = dict(search=signature, roots_done=finished, states=nodes)
-                temp = args.checkpoint.with_name(args.checkpoint.name + ".tmp")
+                temp = args.checkpoint.with_name(f"{args.checkpoint.name}.{os.getpid()}.tmp")
                 temp.write_text(json.dumps(saved) + "\n", encoding="utf-8")
                 temp.replace(args.checkpoint)
             if args.checkpoint or finished == len(roots):
                 print(f"{finished:,}/{len(roots):,} base configurations exhausted; {nodes:,} states",
                       flush=True)
+                if args.peer_ledger:
+                    total_done = finished + sum(i >= finished for i in exhausted)
+                    print(f"{total_done:,}/{len(roots):,} total roots completed "
+                          f"including CPU; {len(exhausted):,} CPU proofs", flush=True)
         else:
-            print("no island of this exact length" if args.island else "uncoverable")
+            for peer in peers:
+                peer.refresh()
+            result = next((peer.witness for peer in peers if peer.witness is not None), None)
+            if result is None:
+                print("no island of this exact length" if args.island else "uncoverable")
+            else:
+                print("covered, left-tooth phases:", *result)
     finally:
-        gpu.close()
+        if gpu is not None:
+            gpu.close()
     print(f"{nodes:,} states, {time.monotonic()-started:.2f} s including setup")
 
 

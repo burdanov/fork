@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Альбом покрытий · Периодические вилки</title>
+<meta name="description" content="Точные максимумы и рекорды для 1–32 вилок. Выберите пример и исследуйте каждую клетку, фазы и центры.">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f5f5f0; --ink: #162f36; --muted: #536871; --rule: #dce4e2;
+  --teal: #006858; --pale: #e4f3ec; --rust: #944611; --sand: #fff1df;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.45 "Segoe UI", Arial, sans-serif }
+header, main, footer { width: min(1510px, 96%); margin: auto }
+header { display: flex; align-items: center; gap: 16px; padding: 28px 0 22px }
+header svg { width: 58px; flex: none }
+h1, h2, p { margin: 0 }
+h1 { font: bold clamp(25px, 3vw, 37px)/1.12 Georgia, serif; letter-spacing: -.025em }
+h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.02em }
+p, small { color: var(--muted) }
+header p { margin-top: 5px }
+nav { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-left: auto; font-size: 14px }
+nav a { text-underline-offset: 3px }
+a { color: var(--teal) }
+button, select { font: inherit; color: inherit; cursor: pointer; border: 1px solid #becdca; background: white; border-radius: 7px; padding: 7px 10px }
+button:hover:enabled, select:hover { background: #edf5f2; border-color: var(--teal) }
+button:disabled { opacity: .42; cursor: default }
+:focus-visible { outline: 3px solid #2484c6; outline-offset: 1px }
+main { display: grid; grid-template-columns: minmax(461px, 35%) minmax(0, 1fr); align-items: start; gap: 20px }
+section { background: white; border: 1px solid var(--rule); border-radius: 14px; min-width: 0; overflow: hidden }
+#detail { grid-column: 2; grid-row: 1; scroll-margin-top: 12px }
+#summary { grid-column: 1; grid-row: 1; scroll-margin-top: 12px }
+.topline, .controls, .row, .legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.row { justify-content: space-between }
+.topline { padding: 18px 16px 10px; justify-content: space-between }
+.legend { color: var(--muted); font-size: 13px }
+.legend b { font-size: 16px; margin-right: 3px }
+.exact { color: var(--teal) }
+.bound { color: var(--rust) }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100% }
+#overview { font-variant-numeric: tabular-nums; min-width: 417px }
+#overview th { padding: 7px 2px; font-size: 14px; background: #f4f7f6 }
+#overview td, #overview tbody th { border-top: 1px solid #edf1ef; text-align: center; padding: 1px; color: #b7c4c6 }
+#overview tbody th { font-size: 13px; font-weight: 600; color: var(--muted); width: 31px }
+#overview button { padding: 4px 2px; width: 100%; font-size: 13px; border: 0; border-radius: 5px }
+#overview .selected, #overview .selected button { background: #edf6f1 }
+#overview .selected th { font-weight: 700; color: var(--teal) }
+#overview button:hover { background: #d8ede4 }
+#overview button[aria-current] { color: white; background: var(--teal); font-weight: bold }
+#summary p { font-size: 13px; padding: 12px 16px 15px; border-top: 1px solid var(--rule) }
+.block { padding: 20px 24px }
+.controls { background: #f4f7f6; border-bottom: 1px solid var(--rule); align-items: end }
+.controls label { font-size: 13px; color: var(--muted); font-weight: 600 }
+.controls select { display: block; width: 100%; margin-top: 4px; font-weight: 500; font-size: 15px; color: var(--ink); height: 38px }
+.controls button { width: 35px; height: 38px; padding: 0; font-size: 20px }
+.controls label:first-child { flex: 1 1 190px }
+.controls label:last-child { flex: 1 1 180px; min-width: 0 }
+.step { display: flex; gap: 4px; align-items: end }
+.step select { min-width: 60px }
+#formula { font: bold 34px/1.2 Georgia, serif; letter-spacing: -.02em }
+#status { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 20px; padding: 4px 10px; background: var(--pale) }
+#status.bound { background: var(--sand) }
+#copy { color: white; background: var(--teal); border-color: var(--teal); font-size: 14px; font-weight: 600; padding: 9px 14px }
+#copy:hover { background: #004e42 }
+.start { background: #f4f7f6; border-radius: 8px; padding: 10px 14px; margin: 18px 0 0 }
+.start p, .start label { font-size: 13px }
+.start label { display: flex; align-items: center; gap: 5px; cursor: pointer; color: var(--teal) }
+.switches { display: flex; flex-wrap: wrap; gap: 6px 16px }
+.start input { margin: 0; accent-color: var(--teal) }
+.digits { font-family: var(--mono); overflow-wrap: anywhere; user-select: all; font-variant-numeric: tabular-nums }
+#start { font-size: clamp(17px, 1.6vw, 23px) }
+#note { margin: 7px 0 0; font-size: 14px }
+#fallback { width: 100%; height: 160px; margin-top: 12px; font: 14px var(--mono) }
+#groups { border-spacing: 0; table-layout: fixed }
+#groups th { text-align: left; font-size: 14px; color: var(--muted); font-weight: 600; padding-bottom: 9px }
+#groups th:first-child { width: 39% }
+#groups td { border-top: 1px solid var(--rule); padding: 13px 10px 13px 0; vertical-align: middle }
+#groups td:last-child { padding-right: 0 }
+.center { display: flex; align-items: baseline; gap: 9px }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--color); flex: none }
+.periods { display: flex; flex-wrap: wrap; gap: 5px }
+.periods span { font: 15px/1.4 var(--mono); padding: 2px 6px; border-radius: 5px; background: #edf2f2; background: color-mix(in srgb, var(--color) 10%, white); border: 1px solid transparent }
+.periods .single { background: white; border: 1px dashed var(--color) }
+#groups.long th:first-child { width: 47% }
+#groups.long .digits { font-size: 14px }
+#key { font-size: 13px; margin-top: 4px }
+.phases { border-top: 1px solid var(--rule) }
+.phases p { font-size: 13px; margin: 5px 0 8px }
+#phases { font: 16px/1.55 var(--mono); overflow-wrap: anywhere; user-select: all }
+#copyPhases, #share { font-size: 14px; color: var(--teal) }
+#ratio { font-variant-numeric: tabular-nums; margin-top: 6px; font-size: 14px }
+.grid { border-top: 1px solid var(--rule) }
+#map { width: 100%; display: block; margin: 15px 0 8px; cursor: crosshair }
+#hit { font-size: 14px; min-height: 22px; overflow-wrap: anywhere }
+details { border-top: 1px solid var(--rule); color: var(--muted); font-size: 14px }
+summary { color: var(--ink); cursor: pointer; font-weight: 600 }
+details p { margin-top: 7px }
+footer { padding: 14px 0 28px; color: var(--muted); font-size: 13px }
+.mobile { display: none }
+@media (max-width: 1120px) {
+  main { grid-template-columns: 430px minmax(0, 1fr); gap: 12px }
+  .block { padding: 16px }
+  #groups.long th:first-child { width: 41% }
+}
+@media (max-width: 960px) {
+  header, main, footer { width: min(760px, 96%) }
+  main { display: flex; flex-direction: column }
+  section { width: 100% }
+  .mobile { display: inline-block; margin-left: auto; font-size: 14px }
+}
+@media (max-width: 580px) {
+  header { gap: 9px; padding: 19px 0 13px; flex-wrap: wrap }
+  header svg { width: 36px }
+  header p { display: none }
+  nav { order: 3; width: 100%; gap: 5px 12px }
+  .block { padding: 14px }
+  #formula { font-size: 28px }
+  .controls label:first-child, .controls label:last-child { flex-basis: 100%; min-width: 0 }
+  .controls select { font-size: 14px }
+  #groups th:first-child, #groups.long th:first-child { width: 30% }
+  nav { overflow-wrap: anywhere }
+  .controls select, .center { min-width: 0 }
+  #groups.long, #groups.long tbody, #groups.long tr, #groups.long td { display: block }
+  #groups.long thead { display: none }
+  #groups.long td { padding: 10px 0 }
+  #groups.long td:last-child { border: none; padding-top: 0 }
+  #groups.long td:first-child::before { content: "Центр"; font-size: 12px; color: var(--muted) }
+}
+@media print {
+  body { background: white }
+  main { display: block }
+  #summary, header, footer, button, .mobile, details, .controls, #hit { display: none }
+  section { border: none }
+  tr { break-inside: avoid }
+  * { print-color-adjust: exact }
+}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 60 55" aria-hidden="true">
+    <path d="M4 35V9H30V35M30 9V2" stroke="#006858" fill="none" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M19 42V21H55V42M37 21V14" stroke="#cd752b" fill="none" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M0 49H60" stroke="#18323b" stroke-width="2"/>
+    <g fill="#18323b"><circle cx="4" cy="49" r="3"/><circle cx="19" cy="49" r="3"/><circle cx="30" cy="49" r="3"/><circle cx="55" cy="49" r="3"/></g>
+  </svg>
+  <div><h1>Альбом покрытий</h1><p>Периодические вилки · центры, периоды и фазы</p></div>
+  <nav aria-label="Исследование">
+    <a href="https://github.com/burdanov/fork">О задаче</a>
+    <a href="https://github.com/burdanov/fork/blob/main/docs/free-cell.md">Свободная клетка</a>
+    <a href="https://github.com/burdanov/fork/blob/main/docs/ratios.md">Рост M</a>
+  </nav>
+  <a class="mobile" href="#summary">К таблице ↓</a>
+</header>
+<main>
+  <section id="detail" aria-label="Выбранное покрытие">
+    <div class="block controls">
+      <label>Модель<select id="model"></select></label>
+      <div class="step">
+        <button id="prev" aria-label="Предыдущее k">‹</button>
+        <label>k<select id="k"></select></label>
+        <button id="next" aria-label="Следующее k">›</button>
+      </div>
+      <label>Вариант<select id="variant"></select></label>
+    </div>
+    <div class="block">
+      <div class="row">
+        <div class="legend"><h2 id="formula" aria-live="polite"></h2><span id="status"></span></div>
+        <div class="legend"><button id="share">Ссылка на пример</button><button id="copy">Скопировать запись</button></div>
+      </div>
+      <p id="ratio" hidden></p>
+      <p id="note"></p>
+      <textarea id="fallback" hidden readonly aria-label="Запись для копирования"></textarea>
+      <div class="start">
+        <div class="row">
+          <p>Начало отрезка s</p>
+          <div class="switches" role="radiogroup" aria-label="Система координат">
+            <label><input id="compact" type="radio" name="coordinates" checked>Компактные центры</label>
+            <label><input id="zero" type="radio" name="coordinates">Начало в нуле</label>
+          </div>
+        </div>
+        <div class="digits" id="start"></div>
+      </div>
+    </div>
+    <div class="block grid">
+      <div class="row"><h2>Покрытие по клеткам</h2><small id="scale"></small></div>
+      <small>Цвет указывает центр. Выберите клетку мышью, касанием или стрелками, чтобы увидеть периоды.</small>
+      <canvas id="map" role="slider" tabindex="0" aria-label="Смещение от начала отрезка" aria-valuemin="0"></canvas>
+      <p id="hit" aria-live="polite"></p>
+    </div>
+    <div class="block" style="padding-top:0">
+      <table id="groups">
+        <thead><tr><th>Центр</th><th>Периоды</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="key"></p>
+    </div>
+    <div class="block phases">
+      <div class="row"><h2>Фазы от начала отрезка</h2><button id="copyPhases">Скопировать фазы</button></div>
+      <p id="phaseOrder"></p>
+      <div id="phases"></div>
+    </div>
+    <details class="block">
+      <summary>Как восстановить покрытие</summary>
+      <p>Периоды одной вилки равны 6i − 1 и 6i + 1. Для периода q берём i = ⌊(q + 1) / 6⌋. Центр t покрывает клетку x, когда x ≡ t − i или x ≡ t + i по модулю q.</p>
+      <p>Отрезок длины L начинается в s и заканчивается в s + L − 1. Сдвиг всех центров и начала на одно и то же целое сохраняет покрытие.</p>
+      <p>Группы идут по возрастанию наименьшего периода. По умолчанию у периода 5 центр 0. Из двух направлений выбирается ближайшее к нулю начало с учётом сдвигов на общий период.</p>
+      <p>В режиме «Начало в нуле» из каждого центра вычитается s. Полученное число заменяется ближайшим к нулю представителем по модулю НОК периодов этого центра. Это сохраняет фазы всех выбранных проходов. Кнопка копирует запись в выбранной системе координат.</p>
+      <p>Фазы перечислены в порядке возрастания периодов независимо от группировки по центрам. Для периода q фаза a = (t − s − i) mod q. Если считать клетки с нуля, зубцы попадают в остатки a и (a + 2i) mod q.</p>
+      <p>Цвет клетки соответствует центру. Полосы разных цветов отмечают попадания нескольких центров. Наведите указатель или перемещайтесь стрелками, чтобы увидеть периоды в выбранной клетке.</p>
+    </details>
+  </section>
+  <section id="summary" aria-label="Все значения">
+    <div class="topline">
+      <h2>Все значения</h2>
+      <div class="legend"><span class="exact"><b>=</b> максимум</span><span class="bound"><b>≥</b> нижняя граница</span></div>
+    </div>
+    <p>В <b>W</b> оба периода каждой вилки получают один центр. В <b>C</b> их можно разделить. Индекс ₂ или ₃ задаёт предел числа центров. В столбце <b>C</b> без индекса у всех периодов общий центр.</p>
+    <div class="scroll"><table id="overview"></table></div>
+    <p>Выберите число, чтобы открыть расстановку. Прочерк означает, что записи нет. Точность относится к длине отрезка. Список примеров не исчерпывает все возможные расстановки.</p>
+    <p>В M для каждого набора фаз выбрана запись с наименьшим числом центров. Например, для M(13) достаточно трёх центров, если разделить некоторые пары периодов.</p>
+  </section>
+</main>
+<footer>Для M фазы свободны. Для C все периоды имеют общий центр. Для Q оставлены отдельные проходы с простыми периодами, для P — только вилки с двумя простыми периодами. Число k сохраняет исходную нумерацию вилок.</footer>
+<script>
+"use strict";
+const records = [{"models":["M"],"k":1,"length":4,"exact":true,"start":"13","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7]}],"phases":[1,0]},{"models":["M"],"k":2,"length":10,"exact":true,"start":"643","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13]}],"phases":[1,0,4,5]},{"models":["M"],"k":3,"length":24,"exact":true,"start":"440761","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,7,2,12,17]},{"models":["M"],"k":4,"length":41,"exact":true,"start":"56888619","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19]},{"t":"-1","periods":[23,25]}],"phases":[0,2,2,3,8,0,13,1]},{"models":["M"],"k":5,"length":71,"exact":true,"start":"21869545566","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]},{"t":"-1","periods":[23,25]}],"phases":[3,5,9,0,0,16,13,4,27,1]},{"models":["M"],"k":6,"length":126,"exact":true,"start":"3091623894691","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]},{"t":"4","periods":[23,25,35,37]}],"phases":[3,3,7,4,6,16,1,9,7,9,2,27]},{"models":["M"],"k":7,"length":159,"exact":true,"start":"3253815860613063","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"-1","periods":[23,25]},{"t":"1","periods":[35,37]}],"phases":[1,2,0,6,14,17,4,7,0,23,12,15,28,34]},{"models":["M"],"k":8,"length":224,"exact":true,"start":"1617346956766264314","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"11","periods":[23,25,47,49]},{"t":"-11","periods":[35,37]}],"phases":[0,3,1,5,13,2,4,18,1,29,29,12,10,14,17,14]},{"models":["M"],"k":9,"length":314,"exact":true,"start":"40009252386056064688","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43]},{"t":"34","periods":[11,13,23,25,35,37]},{"t":"-4","periods":[47,49,53,55]}],"phases":[1,3,5,1,12,7,11,17,16,5,25,13,25,30,38,41,41,4]},{"models":["M"],"k":10,"length":373,"exact":true,"start":"8499198443400907057219","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61]},{"t":"-34","periods":[11,13,23,25,47,49]},{"t":"4","periods":[35,37,53,55]}],"phases":[0,1,0,2,8,7,0,18,24,8,14,5,2,38,40,23,3,31,56,14]},{"models":["M"],"k":11,"length":463,"exact":true,"start":"18156216404443078146858184","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61]},{"t":"-129","periods":[23,25,47,49,65,67]},{"t":"94","periods":[35,37,53,55]}],"phases":[0,5,3,6,8,4,11,8,24,16,24,27,24,37,44,9,27,46,32,23,11,59]},{"models":["M"],"k":11,"length":463,"exact":true,"start":"15463410407134673326212274","variant":2,"label":"Другой набор фаз","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61]},{"t":"-51","periods":[11,13,23,25]},{"t":"-24","periods":[35,37,53,55]},{"t":"17","periods":[47,49,65,67]}],"phases":[0,0,4,10,6,15,6,21,22,2,6,16,14,24,26,45,46,13,56,53,17,46]},{"models":["M"],"k":12,"length":551,"exact":true,"start":"5645754839620252808825234804","variant":1,"label":"Три центра","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"64","periods":[11,13,23,25,35,37]},{"t":"-64","periods":[47,49,53,55,65,67]}],"phases":[0,0,9,2,11,4,10,6,1,1,24,7,7,40,3,13,8,28,57,37,21,52,14,3]},{"models":["M"],"k":12,"length":551,"exact":true,"start":"107689922221202549341288964366","variant":2,"label":"Другой набор фаз","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"6","periods":[11,13,23,25,35,37]},{"t":"-13","periods":[47,49,53,55]},{"t":"4","periods":[65,67]}],"phases":[3,2,9,11,6,8,3,11,17,12,24,13,37,23,14,31,47,27,1,5,52,7,15,12]},{"models":["M"],"k":13,"length":674,"exact":true,"start":"2818594456801907324933077285544","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,13,17,19,23,29,31,37,41,43,47,49,53,59,61,67,71,73,77,79]},{"t":"-171","periods":[7,25,55]},{"t":"-599","periods":[11,35,65]}],"phases":[0,3,5,2,2,14,10,6,25,26,11,25,8,21,28,13,48,41,34,41,31,12,13,27,43,61]},{"models":["M"],"k":14,"length":808,"exact":false,"start":"123241162260791240116994481318069","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,13,77]},{"t":"899","periods":[7,17,19,23,29,31,37,41,43,47,53,55,59,61,65,67,71,73,79,83]},{"t":"641","periods":[11,25,35,49,85]}],"phases":[0,5,4,10,2,9,11,18,9,6,1,21,31,2,6,41,39,46,49,11,29,22,50,0,67,50,21,73]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"48143080257871797936116025796907624","variant":1,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"281","periods":[17,19,35,37,89,91]},{"t":"424","periods":[23,25,47,49,53,55]},{"t":"731","periods":[65,67,77,79,83,85]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,3,19,25,0,18,16,21,55,28,61,51,32,41,5,60,33,38,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"65505275803889715311529987324340193","variant":2,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-281","periods":[17,19,35,37,89,91]},{"t":"-424","periods":[23,25,47,49,53,55]},{"t":"-731","periods":[65,67,77,79,83,85]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,30,39,34,24,17,51,14,32,11,5,56,25,65,55,57,42,17,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"32954671180917266800223072622820268","variant":3,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-281","periods":[17,19,35,37,89,91]},{"t":"-424","periods":[23,25,47,49,53,55]},{"t":"-731","periods":[65,67,77,79,83,85]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,30,39,34,24,17,16,14,32,31,5,56,25,65,55,57,42,17,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"7952032847329733885740949736145543","variant":4,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-281","periods":[17,19,35,37,89,91]},{"t":"-424","periods":[23,25,47,49,53,55]},{"t":"-731","periods":[65,67,77,79,83,85]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,30,39,34,24,17,16,14,32,11,5,56,25,65,55,57,42,17,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"34298051544768175457581784802397293","variant":5,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-281","periods":[17,19,35,37,89,91]},{"t":"-424","periods":[23,25,47,49,53,55]},{"t":"-731","periods":[65,67,77,79,83,85]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,5,39,34,24,17,51,14,32,31,5,56,25,65,55,57,42,17,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"50093734450567433881115369917224018","variant":6,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-281","periods":[17,19,35,37,89,91]},{"t":"-424","periods":[23,25,47,49,53,55]},{"t":"-731","periods":[65,67,77,79,83,85]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,5,39,34,24,17,51,14,32,31,5,56,25,65,55,31,42,17,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"23255191411791805968207252785796424","variant":7,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"281","periods":[17,19,35,37,89,91]},{"t":"424","periods":[23,25,47,49,53,55]},{"t":"731","periods":[65,67,77,79,83,85]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,28,19,25,0,18,51,21,55,28,61,51,32,41,5,60,33,38,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"7459508505992547544673667670969699","variant":8,"label":"Семейство A · 4 центра","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"281","periods":[17,19,35,37,89,91]},{"t":"424","periods":[23,25,47,49,53,55]},{"t":"731","periods":[65,67,77,79,83,85]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,28,19,25,0,18,51,21,55,28,61,51,32,41,5,7,33,38,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"22200494904644111236785188813951589","variant":9,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"211","periods":[17,19,35,37,65,67]},{"t":"39","periods":[23,25,47,49,53,55]},{"t":"38","periods":[77,79,83,85]},{"t":"99","periods":[89,91]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,3,19,25,0,18,16,21,55,28,61,51,32,41,5,60,33,10,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"47203133238231644151267311700626314","variant":10,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"211","periods":[17,19,35,37,65,67]},{"t":"39","periods":[23,25,47,49,53,55]},{"t":"38","periods":[77,79,83,85]},{"t":"99","periods":[89,91]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,3,19,25,0,18,16,21,55,48,61,51,32,41,5,60,33,10,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"58897256534144953499553909605776303","variant":11,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-211","periods":[17,19,35,37,65,67]},{"t":"-39","periods":[23,25,47,49,53,55]},{"t":"-38","periods":[77,79,83,85]},{"t":"-99","periods":[89,91]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,30,39,34,24,17,16,14,32,31,5,56,25,65,55,57,42,45,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"33894618200557420585071786719101578","variant":12,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-211","periods":[17,19,35,37,65,67]},{"t":"-39","periods":[23,25,47,49,53,55]},{"t":"-38","periods":[77,79,83,85]},{"t":"-99","periods":[89,91]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,30,39,34,24,17,16,14,32,11,5,56,25,65,55,57,42,45,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"60240636897995862156912621785353328","variant":13,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-211","periods":[17,19,35,37,65,67]},{"t":"-39","periods":[23,25,47,49,53,55]},{"t":"-38","periods":[77,79,83,85]},{"t":"-99","periods":[89,91]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,5,39,34,24,17,51,14,32,31,5,56,25,65,55,57,42,45,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"62614674591553925581681929107742489","variant":14,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"211","periods":[17,19,35,37,65,67]},{"t":"39","periods":[23,25,47,49,53,55]},{"t":"38","periods":[77,79,83,85]},{"t":"99","periods":[89,91]}],"phases":[0,0,0,2,7,1,3,21,16,12,31,28,19,25,0,18,16,21,55,28,61,51,32,41,5,7,33,10,35,36]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"2687393941435880731123584197158678","variant":15,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-211","periods":[17,19,35,37,65,67]},{"t":"-39","periods":[23,25,47,49,53,55]},{"t":"-38","periods":[77,79,83,85]},{"t":"-99","periods":[89,91]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,5,39,34,24,17,16,14,32,31,5,56,25,65,55,57,42,45,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"18483076847235139154657169311985403","variant":16,"label":"Семейство A · 5 центров","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-211","periods":[17,19,35,37,65,67]},{"t":"-39","periods":[23,25,47,49,53,55]},{"t":"-38","periods":[77,79,83,85]},{"t":"-99","periods":[89,91]}],"phases":[1,0,5,4,2,14,2,4,8,12,15,5,39,34,24,17,16,14,32,31,5,56,25,65,55,31,42,45,67,48]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"34314685869718291061783851284426763","variant":17,"label":"Семейство B · 5 центров","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"25","periods":[11,13,47,49]},{"t":"69","periods":[23,25,89,91]},{"t":"101","periods":[35,37,53,55]},{"t":"1","periods":[65,67,77,79,83,85]}],"phases":[1,2,0,1,14,0,15,2,22,16,7,10,38,35,19,41,50,14,12,23,7,42,62,23,75,71,17,4,34,71]},{"models":["M"],"k":15,"length":934,"exact":false,"start":"46392609375335631331096705496303879","variant":18,"label":"Семейство B · 5 центров","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"-25","periods":[11,13,47,49]},{"t":"-69","periods":[23,25,89,91]},{"t":"-101","periods":[35,37,53,55]},{"t":"-1","periods":[65,67,77,79,83,85]}],"phases":[0,5,5,5,12,15,13,23,2,8,4,23,20,24,5,43,17,21,16,36,59,43,66,10,62,46,58,51,68,13]},{"models":["M"],"k":16,"length":1099,"exact":false,"start":"2695847859012060977284082278844300513","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"-2841","periods":[11,13,35,37,95,97]},{"t":"-2129","periods":[23,25,53,55,83,85,89,91]},{"t":"-899","periods":[47,49,65,67,77,79]}],"phases":[1,3,8,9,2,14,15,4,2,11,20,21,15,4,43,28,2,9,13,5,57,50,25,37,58,41,71,4,10,58,10,41]},{"models":["M"],"k":16,"length":1099,"exact":false,"start":"5094452821018639377077678868543713793","variant":2,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,17,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,91,97]},{"t":"-174","periods":[7,19,25,55,65,85]},{"t":"709","periods":[11,35]},{"t":"1342","periods":[13,49,77,95]}],"phases":[1,3,8,9,2,14,15,4,2,11,20,21,15,4,43,28,2,9,13,5,57,50,25,37,58,41,71,4,10,58,73,41]},{"models":["M"],"k":17,"length":1252,"exact":false,"start":"32569559064981857232024461551079894453021","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73,101,103]},{"t":"-1406","periods":[17,19,77,79,89,91]},{"t":"-1614","periods":[23,25,47,49,53,55,95,97]},{"t":"-486","periods":[35,37,65,67,83,85]}],"phases":[3,5,2,10,4,13,6,11,6,7,32,21,27,33,45,29,28,31,7,39,22,29,23,42,15,19,69,29,84,34,39,39,43,84]},{"models":["M"],"k":18,"length":1417,"exact":false,"start":"518239665650638156877825410331103364561408528","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"-699","periods":[17,19,35,37]},{"t":"-1971","periods":[23,25,47,49,53,55,83,85,89,91,95,97]},{"t":"-1039","periods":[65,67,77,79]}],"phases":[1,2,2,10,3,17,4,22,8,8,12,14,19,38,31,33,47,37,8,45,2,7,15,47,8,7,67,12,68,54,5,81,58,35,22,64]},{"models":["M"],"k":18,"length":1417,"exact":false,"start":"706422737602939360842047930622491619693357646","variant":2,"label":"Другой набор фаз","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"550","periods":[11,13,47,49]},{"t":"-39","periods":[23,25,77,79,95,97]},{"t":"419","periods":[35,37,65,67]},{"t":"541","periods":[53,55,83,85,89,91]}],"phases":[3,5,2,11,13,6,1,11,6,3,27,21,30,31,6,44,26,41,31,9,27,47,28,31,73,40,76,16,72,28,49,42,11,8,74,8]},{"models":["M"],"k":19,"length":1605,"exact":false,"start":"75787158521109750128382590905847968164713239388","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"-701","periods":[17,19,23,25,47,49]},{"t":"151","periods":[35,37,53,55,65,67,83,85]},{"t":"-181","periods":[77,79,95,97]},{"t":"129","periods":[89,91,113,115]}],"phases":[1,3,7,1,12,7,15,7,15,1,2,6,30,36,5,2,7,19,30,46,52,5,5,30,13,38,12,54,16,13,20,88,68,73,32,34,56,2]},{"models":["M"],"k":20,"length":1767,"exact":false,"start":"810755416762823489680077905186581782837634000983","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"2059","periods":[17,19,47,49,53,55,65,67]},{"t":"3926","periods":[23,25,77,79,83,85]},{"t":"969","periods":[35,37,119,121]},{"t":"151","periods":[89,91,95,97,113,115]}],"phases":[1,5,8,5,15,11,2,14,22,4,10,12,19,2,40,41,20,47,31,2,40,43,17,57,62,12,27,69,82,65,47,85,37,10,14,73,104,99,115,2]},{"models":["M"],"k":21,"length":1975,"exact":false,"start":"112574061721375681110185803318317533443484611943963","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,23,29,31,37,41,43,47,53,59,61,67,71,73,77,79,83,89,91,97,101,103,107,109,113,119,127]},{"t":"-564","periods":[7,25,65,85,95,121]},{"t":"-976","periods":[11,17,19,49]},{"t":"-3746","periods":[13,35,55,115,125]}],"phases":[1,2,7,3,4,17,18,19,14,9,0,11,35,15,41,45,10,2,5,18,17,6,43,59,15,18,30,14,84,83,17,93,20,26,69,91,105,52,113,5,20,71]},{"models":["M"],"k":22,"length":2235,"exact":false,"start":"81760619360439155696912815816718517556674343788171843","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"9309","periods":[17,19,47,49,89,91]},{"t":"-4714","periods":[23,25,95,97,119,121]},{"t":"3174","periods":[35,37,53,55,65,67,131,133]},{"t":"9556","periods":[77,79,83,85,113,115,125,127]}],"phases":[1,5,8,2,14,4,7,14,1,9,10,9,39,23,8,46,3,7,53,44,60,45,53,71,71,19,12,29,57,81,47,13,10,12,60,100,104,94,67,50,67,43,62,120]},{"models":["M"],"k":23,"length":2397,"exact":false,"start":"287662922280439407385144190497219986611124627070112235571","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103,107,109,137,139]},{"t":"1344634","periods":[23,25,89,91,95,97,119,121]},{"t":"1344241","periods":[35,37,53,55,65,67]},{"t":"-667206","periods":[47,49,77,79,83,85,113,115,125,127,131,133]}],"phases":[3,0,8,2,1,11,11,9,26,13,19,27,33,25,19,13,39,31,8,23,34,5,31,68,29,75,19,34,62,46,2,52,15,81,54,10,61,104,20,50,77,105,30,104,102,106]},{"models":["M"],"k":24,"length":2601,"exact":false,"start":"232906081615590611980505086942006667656458701594472847526","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,23,29,31,37,41,43,47,53,59,61,67,71,73,77,79,83,89,91,97,101,103,107,109,113,119,127,131,137,139]},{"t":"5842","periods":[7,13,19,121]},{"t":"-4449","periods":[11,25,85,133,145]},{"t":"-2246","periods":[17,35,55,65]},{"t":"4716","periods":[49,95,115,125,143]}],"phases":[3,5,4,11,7,7,10,21,12,10,32,27,6,23,7,34,18,44,55,16,52,7,43,66,31,68,59,71,50,71,84,36,21,30,69,66,51,111,94,113,44,98,39,109,72,137,72,126]},{"models":["M"],"k":25,"length":2782,"exact":false,"start":"23784175367945254925170381571475179014020639757442768551542453","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,13,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113,119,121,127,131,137,139,149,151]},{"t":"-7699","periods":[7,25,95,115,143,145]},{"t":"879","periods":[11,17,91,133]},{"t":"1454","periods":[19,23,35,55,65]},{"t":"-8209","periods":[29,49,77,85,125]}],"phases":[1,5,2,11,8,14,7,19,24,4,25,31,33,38,14,13,44,42,33,39,0,12,64,4,22,1,24,4,83,71,82,14,3,25,21,15,24,39,13,18,67,44,89,85,81,132,103,109,55,120]},{"models":["M"],"k":26,"length":3015,"exact":false,"start":"3261982782914292414204242315495775609815274445886561455957622388","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73,101,103,107,109,137,139,149,151]},{"t":"-18971","periods":[11,13,35,37,125,127,155,157]},{"t":"39609","periods":[23,25,47,49,77,79,89,91,143,145]},{"t":"-30694","periods":[53,55,65,67,83,85,131,133]},{"t":"-4784","periods":[95,97,113,115,119,121]}],"phases":[1,2,4,4,8,1,9,17,10,1,10,5,7,18,40,19,11,44,27,36,37,56,38,66,42,38,12,39,1,19,87,40,4,75,11,50,4,14,1,82,120,11,21,87,37,28,75,102,125,120,105,145]},{"models":["M"],"k":26,"length":3015,"exact":false,"start":"4560465741943398026092893092713741136089788771690497486439442718","variant":2,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113,121,127,131,133,137,139,149,151,157]},{"t":"3844","periods":[7,55,65,85,95,115]},{"t":"-2159","periods":[11,13,119,125]},{"t":"-6739","periods":[17,23,25,29,35,155]},{"t":"-10117","periods":[19,31,49,77,91,143,145]}],"phases":[1,0,3,3,8,5,7,14,7,27,17,0,0,15,44,39,17,37,17,30,30,55,41,4,20,27,69,57,46,53,45,32,47,21,78,94,34,87,117,109,102,40,67,90,54,21,31,61,8,126,67,148]},{"models":["M"],"k":27,"length":3241,"exact":false,"start":"743266846210686112112017646986923407249300355729169831532597536031","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,41,43,59,61,71,73,101,103,107,109,137,139,149,151]},{"t":"345486","periods":[23,25,35,37,95,97,143,145]},{"t":"239709","periods":[29,31,53,55,83,85,89,91]},{"t":"119389","periods":[47,49,65,67,77,79,113,115,131,133,155,157]},{"t":"-809","periods":[119,121,125,127,161,163]}],"phases":[3,1,0,9,0,15,8,1,24,3,4,14,39,5,18,5,2,34,22,29,62,16,41,69,28,31,65,49,30,37,49,12,7,57,26,51,65,9,41,108,14,75,20,103,79,23,141,106,81,137,97,29,139,80]},{"models":["M"],"k":28,"length":3429,"exact":false,"start":"1505797820781373428155036832720536127422473866085267554215370593627301","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,41,43,59,61,71,73,101,103,107,109,137,139,149,151]},{"t":"-535676","periods":[23,25,35,37,95,97,143,145]},{"t":"-429899","periods":[29,31,53,55,89,91]},{"t":"-309579","periods":[47,49,65,67,77,79,83,85,113,115,131,133,155,157]},{"t":"20444","periods":[119,121,125,127,161,163,167,169]}],"phases":[3,2,3,9,5,6,8,19,1,5,17,35,13,12,10,26,16,21,23,24,29,40,26,26,63,53,15,36,75,85,22,86,54,41,49,71,76,46,15,13,122,9,2,89,15,23,93,84,118,36,24,14,57,34,92,95]},{"models":["M"],"k":28,"length":3429,"exact":false,"start":"743100392784886417784903796650163172000500515549301706363254503895941","variant":2,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,11,13,17,19,29,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113,127,131,137,139,149,151,157,161,163,167]},{"t":"-58914","periods":[7,23,85,143]},{"t":"21214","periods":[25,35,91,95,121,145]},{"t":"41959","periods":[31,49,77,125,133,169]},{"t":"12301","periods":[55,65,115,119,155]}],"phases":[3,2,3,9,5,6,8,19,1,5,17,35,13,12,10,26,16,21,23,24,29,40,26,26,63,53,15,36,75,85,22,86,54,41,49,71,76,46,15,13,122,9,2,89,15,23,93,84,118,36,24,14,111,34,92,95]},{"models":["M"],"k":29,"length":3749,"exact":false,"start":"283969037434873180113648118131853893395150518495974463840896348857851789","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,17,23,37,41,43,47,53,59,61,67,71,73,77,79,83,89,91,97,101,103,107,109,113,127,131,137,139,149,151,157,163,167,173]},{"t":"2734","periods":[7,19,29,55,115,125]},{"t":"-5961","periods":[11,13,25,31,133]},{"t":"17631","periods":[35,65,85,95,121,145,155,161]},{"t":"85044","periods":[49,119,143,169,175]}],"phases":[0,1,1,4,6,13,17,21,0,21,11,21,21,5,25,12,29,21,19,26,31,45,52,0,55,28,51,48,1,11,1,23,81,62,52,44,55,91,84,90,49,60,116,77,18,128,91,88,112,30,1,92,53,49,77,74,66,26]},{"models":["M"],"k":30,"length":3901,"exact":false,"start":"11139319403244231630531962837069050274724533183740374439917268672987075577869","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,41,43,59,61,71,73,101,103,107,109,137,139,149,151,179,181]},{"t":"55159","periods":[23,25,53,55,131,133,155,157]},{"t":"1025994","periods":[29,31,47,49,89,91,119,121,125,127]},{"t":"274331","periods":[35,37,83,85,113,115,143,145,167,169]},{"t":"486496","periods":[65,67,77,79,95,97,161,163,173,175]}],"phases":[0,5,2,7,13,3,7,11,19,11,1,11,11,38,15,2,19,11,9,16,21,65,42,63,45,18,69,38,41,2,86,13,94,47,81,19,34,43,74,85,104,39,106,81,103,118,81,133,95,121,44,8,94,39,133,64,42,148,174,119]},{"models":["M"],"k":31,"length":4150,"exact":false,"start":"8292195873265621666457900639653723774890815028633858375094016891989919593733","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,19,23,41,43,47,53,59,61,67,71,73,77,79,83,89,91,97,101,103,107,109,113,127,131,137,139,149,151,157,163,167,173,179,181]},{"t":"788826","periods":[7,17,25,55,95,115,155,169,185]},{"t":"493789","periods":[11,35,65,85,125]},{"t":"-165054","periods":[13,49,119,121,133,145,161]},{"t":"311924","periods":[29,31,37,143,175,187]}],"phases":[1,0,5,0,8,7,3,14,11,14,15,19,33,21,38,24,40,4,54,35,20,51,45,56,6,6,77,12,43,32,92,39,82,94,100,55,87,29,117,33,35,65,78,101,36,102,25,64,30,76,22,23,89,86,10,5,32,162,165,14,77,183]},{"models":["M"],"k":32,"length":4355,"exact":false,"start":"20141702631638448748492028647310249398703940779780471829265226926720364722532033","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,31,41,43,47,53,59,61,67,71,73,77,79,83,89,91,97,101,103,107,109,113,121,127,131,133,137,139,149,151,157,161,163,167,173,179,181,191,193]},{"t":"196529","periods":[7,17,115,125,143,155]},{"t":"-68499","periods":[11,13,23,29,35,85,95,185]},{"t":"37894","periods":[19,145,169,175,187]},{"t":"14449","periods":[25,37,49,55,65,119]}],"phases":[1,5,1,5,2,6,10,12,15,18,27,35,12,30,24,37,11,2,37,6,30,4,20,26,3,43,79,44,13,85,57,18,0,83,28,78,65,17,60,117,100,26,58,36,106,116,6,17,85,72,110,73,38,120,48,162,127,32,92,138,127,17,135,86]},{"models":["C"],"k":1,"length":4,"exact":true,"start":"13","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7]}],"phases":[1,0]},{"models":["C"],"k":2,"length":10,"exact":true,"start":"1203","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13]}],"phases":[1,0,5,4]},{"models":["C"],"k":3,"length":24,"exact":true,"start":"170036","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,0,2,12,11]},{"models":["C"],"k":4,"length":33,"exact":true,"start":"18165209","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25]}],"phases":[0,0,2,1,2,4,3,12]},{"models":["C"],"k":5,"length":57,"exact":true,"start":"11582483683","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31]}],"phases":[1,5,8,7,4,9,17,13,22,29]},{"models":["C"],"k":6,"length":87,"exact":true,"start":"90816580903","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37]}],"phases":[1,0,5,2,0,6,1,18,23,29,16,10]},{"models":["C"],"k":7,"length":102,"exact":true,"start":"426824541409251","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43]}],"phases":[3,0,2,0,13,10,20,20,2,1,23,22,21,13]},{"models":["C"],"k":8,"length":117,"exact":true,"start":"34905861380755418","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49]}],"phases":[1,2,0,10,12,11,19,3,24,23,11,8,7,4,21,23]},{"models":["C"],"k":9,"length":144,"exact":true,"start":"1249461754311661376","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55]}],"phases":[3,3,7,6,1,9,11,20,17,4,33,30,23,2,18,24,21,0]},{"models":["C"],"k":10,"length":179,"exact":true,"start":"6378337948882244808021","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61]}],"phases":[3,0,0,11,6,14,1,0,7,17,23,33,6,17,17,35,16,15,19,42]},{"models":["C"],"k":11,"length":213,"exact":true,"start":"57893748420785405877249","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67]}],"phases":[0,2,3,4,1,0,12,22,3,23,25,0,12,31,12,23,12,7,48,17,60,7]},{"models":["C"],"k":12,"length":254,"exact":true,"start":"3210902356631329500338544069","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67,71,73]}],"phases":[0,3,0,2,5,10,5,2,8,22,5,34,25,21,45,17,20,37,19,23,45,27,38,45]},{"models":["C"],"k":13,"length":284,"exact":true,"start":"13930934028747418979734443769","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67,71,73,77,79]}],"phases":[0,5,4,1,3,10,15,2,1,27,0,30,10,35,14,26,39,52,16,54,5,34,69,40,70,76]},{"models":["C"],"k":14,"length":309,"exact":true,"start":"17378876816969839161886426734766","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67,71,73,77,79,83,85]}],"phases":[3,3,7,7,7,9,13,5,1,29,33,8,1,35,24,17,14,0,55,27,63,49,2,50,40,7,79,30]},{"models":["C"],"k":15,"length":348,"exact":true,"start":"375736946319285026844762254257479","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67,71,73,77,79,83,85,89,91]}],"phases":[0,1,4,7,4,17,6,17,24,6,10,2,3,10,9,15,13,52,32,59,50,15,45,62,59,28,9,27,49,85]},{"models":["C"],"k":16,"length":374,"exact":true,"start":"69643088205221863982496080827120084","variant":1,"label":"Общий центр","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,25,29,31,35,37,41,43,47,49,53,55,59,61,65,67,71,73,77,79,83,85,89,91,95,97]}],"phases":[0,2,2,0,12,16,18,12,9,5,25,15,17,37,8,30,13,17,14,39,30,57,9,57,46,71,76,52,16,65,60,24]},{"models":["W2","C2","W3","C3"],"k":1,"length":4,"exact":true,"start":"13","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7]}],"phases":[1,0]},{"models":["W2","C2","W3","C3"],"k":2,"length":10,"exact":true,"start":"643","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13]}],"phases":[1,0,4,5]},{"models":["W2","C2","W3","C3"],"k":3,"length":24,"exact":true,"start":"440761","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,7,2,12,17]},{"models":["W2","C2","W3","C3"],"k":4,"length":41,"exact":true,"start":"56888619","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19]},{"t":"-1","periods":[23,25]}],"phases":[0,2,2,3,8,0,13,1]},{"models":["W2","C2","W3","C3"],"k":5,"length":71,"exact":true,"start":"21869545566","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]},{"t":"-1","periods":[23,25]}],"phases":[3,5,9,0,0,16,13,4,27,1]},{"models":["W2","C2","W3","C3"],"k":6,"length":126,"exact":true,"start":"3091623894691","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]},{"t":"4","periods":[23,25,35,37]}],"phases":[3,3,7,4,6,16,1,9,7,9,2,27]},{"models":["W2","C2"],"k":7,"length":155,"exact":true,"start":"4568452179324468","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"-1","periods":[23,25,35,37]}],"phases":[1,5,3,5,7,15,19,2,17,27,20,33,39,22]},{"models":["W2","C2"],"k":8,"length":208,"exact":true,"start":"53843137808563604","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"11","periods":[23,25,35,37,47,49]}],"phases":[0,2,3,4,7,0,20,3,3,23,1,31,12,2,2,6]},{"models":["W2","C2"],"k":9,"length":274,"exact":true,"start":"24100744922764876111","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"-104","periods":[23,25,35,37,47,49,53,55]}],"phases":[3,2,0,6,1,9,19,6,14,19,19,12,18,17,1,38,39,21]},{"models":["W2","C2"],"k":10,"length":344,"exact":true,"start":"134121298580476064852859","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61]},{"t":"151","periods":[23,25,35,37,47,49,53,55]}],"phases":[0,2,2,4,14,7,5,13,10,4,1,17,17,19,4,13,23,3,45,3]},{"models":["W2","C2"],"k":11,"length":416,"exact":true,"start":"18773415131173568649132224","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61]},{"t":"-1779","periods":[23,25,35,37,47,49,53,55,65,67]}],"phases":[0,5,2,6,13,9,5,18,19,22,6,16,4,26,34,11,7,53,44,18,51,31]},{"models":["W2","C2"],"k":12,"length":504,"exact":true,"start":"102457283479173819510592187774","variant":1,"label":"Вариант 1","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"2426","periods":[23,25,35,37,47,49,53,55,65,67]}],"phases":[0,2,2,4,14,7,0,23,10,1,1,5,17,19,42,13,48,23,25,39,16,40,29,62]},{"models":["W2","C2"],"k":12,"length":504,"exact":true,"start":"115054508453435405706927790348","variant":2,"label":"Вариант 2","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-2426","periods":[23,25,35,37,47,49,53,55,65,67]}],"phases":[1,2,2,1,7,15,12,22,19,27,0,5,21,40,22,33,13,22,45,17,10,39,0,52]},{"models":["W2","C2"],"k":13,"length":569,"exact":true,"start":"4707878190654857507220468228168","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"1851","periods":[23,25,35,37,47,49,53,55,65,67,77,79]}],"phases":[1,5,5,2,1,0,4,4,17,7,17,35,8,12,7,15,23,34,5,13,37,43,30,39,52,29]},{"models":["W2","C2"],"k":14,"length":668,"exact":true,"start":"428865621801333292068395450253154","variant":1,"label":"Вариант 1","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"37346","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85]}],"phases":[0,5,0,4,6,2,5,13,26,29,1,9,9,6,32,41,38,38,18,6,31,63,16,20,1,50,24,43]},{"models":["W2","C2"],"k":14,"length":668,"exact":true,"start":"61972129636719357112603030303704","variant":2,"label":"Вариант 2","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-37346","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85]}],"phases":[0,2,3,9,9,13,10,21,22,8,24,17,29,2,8,22,28,6,39,31,29,46,59,63,24,38,34,1]},{"models":["W2","C2"],"k":15,"length":759,"exact":true,"start":"57044259666547603776395440976250559","variant":1,"label":"Вариант 1","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-27864","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91]}],"phases":[0,2,8,7,8,0,21,23,22,1,21,6,16,21,36,19,10,33,49,19,6,34,66,6,7,33,50,13,85,54]},{"models":["W2","C2"],"k":15,"length":759,"exact":true,"start":"41248576760748345352861855861423834","variant":2,"label":"Вариант 2","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-27864","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91]}],"phases":[0,2,8,7,8,0,21,23,22,1,21,6,16,21,36,19,10,33,49,19,6,34,66,6,7,59,50,13,85,54]},{"models":["W2","C2"],"k":16,"length":855,"exact":false,"start":"6712495965959252528888625074174676513","variant":1,"label":"Вариант 1","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-444126","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,0,1,5,12,1,2,7,24,1,5,31,10,19,33,31,14,37,4,39,15,32,29,18,33,10,50,17,66,24,25,63]},{"models":["W2","C2"],"k":16,"length":855,"exact":false,"start":"5829966459624513433485460577508377658","variant":2,"label":"Вариант 2","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,89,91]},{"t":"444126","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,95,97]}],"phases":[1,5,2,0,3,11,16,14,8,6,32,34,10,4,6,23,27,29,4,2,37,63,20,9,25,28,29,44,46,26,37,80]},{"models":["W2","C2"],"k":17,"length":974,"exact":false,"start":"9301869695345880219593070117008378395004","variant":1,"label":"Вариант 1","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103]},{"t":"428161","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[0,3,1,11,11,16,9,3,25,9,11,29,2,5,23,16,0,13,43,49,21,26,3,4,53,18,24,33,73,30,56,2,1,19]},{"models":["W2","C2"],"k":17,"length":974,"exact":false,"start":"51414428860581191098107401326850954965498","variant":2,"label":"Вариант 2","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103]},{"t":"-428161","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,2,0,9,4,1,13,12,10,24,5,7,14,8,41,10,36,7,25,50,20,54,23,69,47,60,8,62,69,3,30,66,29,96]},{"models":["W2","C2"],"k":17,"length":974,"exact":false,"start":"6418520258069531504090979646179431414273","variant":3,"label":"Вариант 3","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103]},{"t":"-428161","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,2,0,9,4,1,13,12,10,24,5,7,14,8,41,10,1,7,25,50,20,54,23,69,47,60,8,62,39,3,30,66,29,96]},{"models":["W2","C2"],"k":17,"length":974,"exact":false,"start":"67134818813996602821791451090038764775748","variant":4,"label":"Вариант 4","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103]},{"t":"-428161","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,2,0,9,4,1,13,12,10,24,5,7,14,8,41,10,36,7,25,50,20,54,23,69,47,60,8,62,39,3,30,66,29,96]},{"models":["W2","C2"],"k":17,"length":974,"exact":false,"start":"55771981570004982536281503980292256926683","variant":5,"label":"Вариант 5","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103]},{"t":"247596","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,5,4,7,15,7,13,9,9,25,27,10,24,37,33,46,31,49,24,38,22,32,38,54,34,25,5,29,69,18,77,10,19,0]},{"models":["W2","C2"],"k":18,"length":1109,"exact":false,"start":"100713420965966313291033818848370361510951883","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103,107,109]},{"t":"276559","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,0,0,6,8,13,8,22,19,19,5,20,27,5,27,3,9,12,52,58,20,57,62,24,19,62,46,17,34,3,90,31,24,70,72,11]},{"models":["W2"],"k":19,"length":1180,"exact":false,"start":"86922805587045278921040960737329770613523719423","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103,107,109,113,115]},{"t":"-12291394","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97]}],"phases":[1,1,9,1,15,0,11,4,21,8,7,11,2,37,0,12,25,19,10,9,7,4,31,28,70,19,53,69,37,68,92,36,11,4,25,69,106,98]},{"models":["W2"],"k":20,"length":1224,"exact":false,"start":"59487861149939015490497164156087600030259527988","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73,101,103,107,109,113,115]},{"t":"2914194","periods":[23,25,35,37,47,49,53,55,65,67,77,79,83,85,89,91,95,97,119,121]}],"phases":[1,5,4,4,1,16,19,2,15,13,10,13,16,4,22,36,48,27,19,49,5,5,29,64,45,9,60,27,10,1,15,85,33,49,97,16,107,48,38,104]},{"models":["C2"],"k":19,"length":1249,"exact":false,"start":"37892303711887193566790254348616482125618649844","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113]},{"t":"8768281","periods":[25,35,49,55,65,77,85,91,95,115]}],"phases":[0,0,9,0,11,4,2,8,11,1,6,4,17,6,18,25,1,18,42,8,6,20,34,41,69,37,3,38,14,67,76,50,43,70,23,49,22,93]},{"models":["C2"],"k":20,"length":1304,"exact":false,"start":"189692888846339273611838425051693946077240994114","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97,101,103,107,109,113]},{"t":"-3739026","periods":[25,35,49,55,65,77,85,91,95,115,119,121]}],"phases":[0,5,5,6,14,7,20,6,26,15,24,29,32,11,45,43,16,26,21,22,44,0,8,46,66,22,40,76,57,1,54,83,57,28,66,103,94,66,87,4]},{"models":["W3","C3"],"k":7,"length":159,"exact":true,"start":"3253815860613063","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"-1","periods":[23,25]},{"t":"1","periods":[35,37]}],"phases":[1,2,0,6,14,17,4,7,0,23,12,15,28,34]},{"models":["W3","C3"],"k":8,"length":224,"exact":true,"start":"1617346956766264314","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]},{"t":"11","periods":[23,25,47,49]},{"t":"-11","periods":[35,37]}],"phases":[0,3,1,5,13,2,4,18,1,29,29,12,10,14,17,14]},{"models":["W3","C3"],"k":9,"length":314,"exact":true,"start":"40009252386056064688","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43]},{"t":"34","periods":[11,13,23,25,35,37]},{"t":"-4","periods":[47,49,53,55]}],"phases":[1,3,5,1,12,7,11,17,16,5,25,13,25,30,38,41,41,4]},{"models":["W3","C3"],"k":10,"length":373,"exact":true,"start":"8499198443400907057219","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61]},{"t":"-34","periods":[11,13,23,25,47,49]},{"t":"4","periods":[35,37,53,55]}],"phases":[0,1,0,2,8,7,0,18,24,8,14,5,2,38,40,23,3,31,56,14]},{"models":["W3","C3"],"k":11,"length":463,"exact":true,"start":"18156216404443078146858184","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61]},{"t":"-129","periods":[23,25,47,49,65,67]},{"t":"94","periods":[35,37,53,55]}],"phases":[0,5,3,6,8,4,11,8,24,16,24,27,24,37,44,9,27,46,32,23,11,59]},{"models":["W3","C3"],"k":12,"length":551,"exact":true,"start":"5645754839620252808825234804","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,17,19,29,31,41,43,59,61,71,73]},{"t":"64","periods":[11,13,23,25,35,37]},{"t":"-64","periods":[47,49,53,55,65,67]}],"phases":[0,0,9,2,11,4,10,6,1,1,24,7,7,40,3,13,8,28,57,37,21,52,14,3]},{"models":["W3"],"k":13,"length":659,"exact":false,"start":"3119087773234504993575337212416","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61,71,73]},{"t":"-2419","periods":[23,25,47,49,65,67,77,79]},{"t":"-206","periods":[35,37,53,55]}],"phases":[3,0,1,7,15,8,18,11,20,6,27,12,38,7,3,31,45,19,21,9,49,28,57,54,68,75]},{"models":["C3"],"k":13,"length":674,"exact":true,"start":"2818594456801907324933077285544","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,13,17,19,23,29,31,37,41,43,47,49,53,59,61,67,71,73,77,79]},{"t":"-171","periods":[7,25,55]},{"t":"-599","periods":[11,35,65]}],"phases":[0,3,5,2,2,14,10,6,25,26,11,25,8,21,28,13,48,41,34,41,31,12,13,27,43,61]},{"models":["W3"],"k":14,"length":794,"exact":false,"start":"268615397064225656971624097543303","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"349","periods":[17,19,35,37,47,49,53,55]},{"t":"1466","periods":[23,25,65,67,77,79,83,85]}],"phases":[1,2,8,5,1,11,9,9,0,2,10,20,10,24,19,1,14,42,1,7,32,19,62,66,0,19,36,19]},{"models":["C3"],"k":14,"length":808,"exact":false,"start":"123241162260791240116994481318069","variant":1,"label":"Раздельные проходы","centers":[{"t":"0","periods":[5,13,77]},{"t":"899","periods":[7,17,19,23,29,31,37,41,43,47,53,55,59,61,65,67,71,73,79,83]},{"t":"641","periods":[11,25,35,49,85]}],"phases":[0,5,4,10,2,9,11,18,9,6,1,21,31,2,6,41,39,46,49,11,29,22,50,0,67,50,21,73]},{"models":["W3","C3"],"k":15,"length":921,"exact":false,"start":"60389787047236595170109277461116709","variant":1,"label":"Целые вилки","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-12534","periods":[17,19,23,25,47,49,65,67,77,79]},{"t":"15434","periods":[35,37,53,55,83,85,89,91]}],"phases":[0,0,5,10,1,15,12,3,9,5,29,2,11,8,20,10,50,21,57,25,51,32,50,26,33,77,27,61,57,13]},{"models":["W3","C3"],"k":15,"length":921,"exact":false,"start":"20317508197817327222771279319613946","variant":2,"label":"Фазы 67 и 89 · 40, 32","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"12534","periods":[17,19,23,25,47,49,65,67,77,79]},{"t":"-15434","periods":[35,37,53,55,83,85,89,91]}],"phases":[3,1,9,9,12,6,3,9,2,6,4,18,34,38,38,12,4,1,17,21,2,40,65,67,14,27,35,66,32,58]},{"models":["W3","C3"],"k":15,"length":921,"exact":false,"start":"58831910705715819370534804022825434","variant":3,"label":"Фазы 67 и 89 · 62, 2","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"-12534","periods":[17,19,23,25,47,49,65,67,77,79]},{"t":"15434","periods":[35,37,53,55,83,85,89,91]}],"phases":[0,0,5,10,1,15,12,3,9,5,29,2,11,8,20,10,50,21,57,25,51,32,50,26,33,77,27,61,87,13]},{"models":["W3","C3"],"k":15,"length":921,"exact":false,"start":"21875384539338103022345752757905221","variant":4,"label":"Фазы 67 и 89 · 40, 2","centers":[{"t":"0","periods":[5,7,11,13,29,31,41,43,59,61,71,73]},{"t":"12534","periods":[17,19,23,25,47,49,65,67,77,79]},{"t":"-15434","periods":[35,37,53,55,83,85,89,91]}],"phases":[3,1,9,9,12,6,3,9,2,6,4,18,34,38,38,12,4,1,17,21,2,40,65,67,14,27,35,66,2,58]},{"models":["Q"],"k":1,"length":4,"exact":true,"start":"13","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7]}],"phases":[1,0]},{"models":["Q"],"k":2,"length":10,"exact":true,"start":"1203","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13]}],"phases":[1,0,5,4]},{"models":["Q"],"k":3,"length":24,"exact":true,"start":"170036","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,0,2,12,11]},{"models":["Q"],"k":4,"length":33,"exact":true,"start":"18165209","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23]}],"phases":[0,0,2,1,2,4,3]},{"models":["Q"],"k":5,"length":57,"exact":true,"start":"11582483683","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31]}],"phases":[1,5,8,7,4,9,17,22,29]},{"models":["Q"],"k":6,"length":87,"exact":true,"start":"90816580903","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37]}],"phases":[1,0,5,2,0,6,1,23,29,10]},{"models":["Q"],"k":7,"length":102,"exact":true,"start":"426824541409251","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43]}],"phases":[3,0,2,0,13,10,20,2,1,22,21,13]},{"models":["Q"],"k":8,"length":117,"exact":true,"start":"34905861380755418","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47]}],"phases":[1,2,0,10,12,11,19,24,23,8,7,4,21]},{"models":["Q"],"k":9,"length":144,"exact":true,"start":"1249461754311661376","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53]}],"phases":[3,3,7,6,1,9,11,17,4,30,23,2,18,21]},{"models":["Q"],"k":10,"length":179,"exact":true,"start":"6378337948882244808021","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61]}],"phases":[3,0,0,11,6,14,1,7,17,33,6,17,17,16,19,42]},{"models":["Q"],"k":11,"length":213,"exact":true,"start":"57893748420785405877249","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67]}],"phases":[0,2,3,4,1,0,12,3,23,0,12,31,12,12,48,17,7]},{"models":["Q"],"k":12,"length":254,"exact":true,"start":"3210902356631329500338544069","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73]}],"phases":[0,3,0,2,5,10,5,8,22,34,25,21,45,20,19,23,27,38,45]},{"models":["Q"],"k":13,"length":284,"exact":true,"start":"13930934028747418979734443769","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79]}],"phases":[0,5,4,1,3,10,15,1,27,30,10,35,14,39,16,54,34,69,40,76]},{"models":["Q"],"k":14,"length":309,"exact":true,"start":"17378876816969839161886426734766","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83]}],"phases":[3,3,7,7,7,9,13,1,29,8,1,35,24,14,55,27,49,2,50,7,79]},{"models":["Q"],"k":15,"length":348,"exact":true,"start":"375736946319285026844762254257479","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89]}],"phases":[0,1,4,7,4,17,6,24,6,2,3,10,9,13,32,59,15,45,62,28,9,49]},{"models":["Q"],"k":16,"length":374,"exact":true,"start":"69643088205221863982496080827120084","variant":1,"label":"Простые периоды","centers":[{"t":"0","periods":[5,7,11,13,17,19,23,29,31,37,41,43,47,53,59,61,67,71,73,79,83,89,97]}],"phases":[0,2,2,0,12,16,18,9,5,15,17,37,8,13,14,39,57,9,57,71,76,16,24]},{"models":["P"],"k":1,"length":4,"exact":true,"start":"13","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7]}],"phases":[1,0]},{"models":["P"],"k":2,"length":10,"exact":true,"start":"1203","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13]}],"phases":[1,0,5,4]},{"models":["P"],"k":3,"length":24,"exact":true,"start":"170036","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,0,2,12,11]},{"models":["P"],"k":4,"length":24,"exact":true,"start":"170036","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19]}],"phases":[3,0,0,2,12,11]},{"models":["P"],"k":5,"length":44,"exact":true,"start":"720702771","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]}],"phases":[3,1,1,2,3,1,4,11]},{"models":["P"],"k":6,"length":44,"exact":true,"start":"720702771","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31]}],"phases":[3,1,1,2,3,1,4,11]},{"models":["P"],"k":7,"length":59,"exact":true,"start":"555455103881","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]}],"phases":[3,0,2,9,13,4,2,1,13,20]},{"models":["P"],"k":8,"length":59,"exact":true,"start":"555455103881","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]}],"phases":[3,0,2,9,13,4,2,1,13,20]},{"models":["P"],"k":9,"length":59,"exact":true,"start":"555455103881","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43]}],"phases":[3,0,2,9,13,4,2,1,13,20]},{"models":["P"],"k":10,"length":87,"exact":true,"start":"2614481291427053","variant":1,"label":"Оба периода простые","centers":[{"t":"0","periods":[5,7,11,13,17,19,29,31,41,43,59,61]}],"phases":[1,0,5,2,0,3,23,19,10,12,39,5]}];
+const titles = {
+  M: ["M", "Свободные фазы"],
+  C: ["C", "Общий центр"],
+  W2: ["W₂", "Два центра, целые вилки"],
+  C2: ["C₂", "Два центра, по периодам"],
+  W3: ["W₃", "Три центра, целые вилки"],
+  C3: ["C₃", "Три центра, по периодам"],
+  Q: ["Q", "Простые периоды"],
+  P: ["P", "Два простых периода на вилку"]
+};
+const colors = ["#007b6b","#cc7026","#576bc2","#b64665","#7f569d","#6c831b","#198ab0","#754428"];
+const $ = id => document.getElementById(id);
+const make = (tag, text, cls) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+};
+const models = Object.keys(titles).filter(m => records.some(r => r.models.includes(m)));
+const byModel = {};
+const nums = values => [...new Set(values)].sort((a,b) => a-b);
+const ks = nums(records.map(r => r.k));
+for (const m of models) {
+  const rows = records.filter(r => r.models.includes(m));
+  byModel[m] = new Map(nums(rows.map(r => r.k)).map(k => [
+    k, rows.filter(r => r.k === k).sort((a,b) => b.length-a.length || a.variant-b.variant)
+  ]));
+  $("model").add(new Option(titles[m].join(" · "), m));
+}
+const formula = (m,r) => titles[m][0]+"("+r.k+") "+(r.exact ? "=" : "≥")+" "+r.length;
+const summary = $("overview");
+const heading = summary.createTHead().insertRow();
+heading.append(make("th","k"));
+for (const m of models) {
+  const th = make("th",titles[m][0]);
+  th.title = titles[m][1];
+  heading.append(th);
+}
+const body = summary.createTBody();
+for (const k of ks) {
+  const tr = body.insertRow();
+  tr.id = "row"+k;
+  const th = make("th",k);
+  th.scope = "row";
+  tr.append(th);
+  for (const m of models) {
+    const td = tr.insertCell();
+    const rows = byModel[m].get(k);
+    if (!rows) { td.textContent = "—"; continue; }
+    const r = rows[0];
+    const btn = make("button", (r.exact ? "" : "≥")+r.length, r.exact ? "exact" : "bound");
+    btn.id = "value"+m+"-"+k;
+    btn.title = titles[m][1]+" · "+formula(m,r);
+    btn.setAttribute("aria-label",btn.title);
+    btn.onclick = () => {
+      choose(m,k);
+      if ($("detail").getBoundingClientRect().top < 0) $("detail").scrollIntoView();
+    };
+    td.append(btn);
+  }
+}
+const indexOfFork = q => Math.floor((q+1)/6);
+function origin(r) {
+  const gcd = (a,b) => b === 0n ? a : gcd(b,a%b);
+  const centers = r.centers.map(c => {
+    let n = 1n;
+    for (const q of c.periods) n = n / gcd(n,BigInt(q)) * BigInt(q);
+    let t = (BigInt(c.t)-BigInt(r.start)) % n;
+    if (t < 0n) t += n;
+    if (2n*t > n) t -= n;
+    return {...c,t:t.toString()};
+  });
+  return {...r,start:"0",centers};
+}
+let model, current, hitMap, selected = 0, layout;
+function choose(m,k,v=0) {
+  model = m;
+  const available = [...byModel[m].keys()];
+  if (!byModel[m].has(k)) k = available.reduce((a,b) => Math.abs(b-k)<Math.abs(a-k) ? b : a);
+  const choices = byModel[m].get(k);
+  if (!choices[v]) v = 0;
+  const entry = choices[v];
+  current = $("zero").checked ? origin(entry) : entry;
+  $("model").value = m;
+  $("k").replaceChildren(...available.map(n => new Option(n,n)));
+  $("k").value = k;
+  $("prev").disabled = k === available[0];
+  $("next").disabled = k === available.at(-1);
+  $("variant").replaceChildren(...choices.map((r,j) => new Option((j+1)+" · "+r.label,j)));
+  $("variant").value = v;
+  $("variant").disabled = choices.length === 1;
+  summary.querySelector(".selected")?.classList.remove("selected");
+  summary.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  $("row"+k).classList.add("selected");
+  $("value"+m+"-"+k).setAttribute("aria-current","true");
+  $("formula").textContent = formula(m,current);
+  document.title = $("formula").textContent+" · Альбом покрытий";
+  const prev = byModel[m].get(k-1)?.[0];
+  const compare = prev?.exact && current.exact;
+  $("ratio").hidden = !compare;
+  $("ratio").textContent = compare
+    ? titles[m][0]+"("+k+") / "+titles[m][0]+"("+(k-1)+") = "+current.length+" / "+prev.length+
+      " ≈ "+(current.length/prev.length).toLocaleString("ru-RU",{minimumFractionDigits:5,maximumFractionDigits:5})
+    : "";
+  $("status").className = current.exact ? "exact" : "bound";
+  $("status").textContent = current.exact ? "Точный максимум" : "Нижняя граница";
+  $("start").textContent = current.start;
+  $("note").textContent = current.label;
+  if (m === "W2" || m === "W3") {
+    $("note").textContent = "Каждой вилке назначается один центр сразу для двух её периодов.";
+  } else if (m === "C2" || m === "C3") {
+    const owner = new Map(current.centers.flatMap((c,j) => c.periods.map(q => [q,j])));
+    const q = [...owner.keys()].sort((a,b)=>a-b).find(p => p%6===5 && owner.get(p)!==owner.get(p+2));
+    $("note").textContent = "Периоды одной вилки можно разделять. " + (q === undefined
+      ? "В этом примере все вилки остались целыми."
+      : "Например, периоды "+q+" и "+(q+2)+" здесь назначены разным центрам.");
+  }
+  $("fallback").hidden = true;
+  $("copy").textContent = "Скопировать запись";
+  $("copyPhases").textContent = "Скопировать фазы";
+  $("share").textContent = "Ссылка на пример";
+  const qs = nums(current.centers.flatMap(c => c.periods));
+  $("phaseOrder").textContent = m === "P" || m === "Q"
+    ? "Периоды в порядке фаз · "+qs.join(", ")
+    : "По возрастанию периодов · "+qs.slice(0,4).join(", ")+(qs.length>4 ? ", …" : "");
+  $("phases").textContent = "["+current.phases.join(", ")+"]";
+  const table = $("groups").tBodies[0];
+  table.replaceChildren();
+  $("groups").classList.toggle("long", current.centers.some(c => c.t.length > 13));
+  let hasSingles = false;
+  current.centers.forEach((c,j) => {
+    const tr = table.insertRow();
+    tr.style.setProperty("--color",colors[j%colors.length]);
+    const left = make("div",undefined,"center");
+    left.append(make("span",undefined,"dot"),make("span",c.t,"digits"));
+    tr.insertCell().append(left);
+    const periods = make("div",undefined,"periods");
+    const values = [...c.periods].sort((a,b) => a-b);
+    for (let a=0; a<values.length; a++) {
+      const q = values[a];
+      const paired = a+1<values.length && indexOfFork(values[a+1]) === indexOfFork(q);
+      const tag = make("span",paired ? q+", "+values[++a] : q,paired ? "" : "single");
+      if (!paired) hasSingles = true;
+      tag.title = "Вилка "+indexOfFork(q);
+      periods.append(tag);
+    }
+    tr.insertCell().append(periods);
+  });
+  $("key").textContent = hasSingles
+    ? (m === "Q"
+      ? "Пунктир отмечает простые периоды, у которых второй период вилки составной."
+      : "Пары периодов одной вилки собраны вместе. Пунктир отмечает отдельно назначенный период.")
+    : "В каждой паре указаны оба периода одной вилки.";
+  buildMap();
+  if (location.protocol !== "file:") history.replaceState(null,"",recordHash());
+}
+function recordHash(withCell=false) {
+  const flags = new URLSearchParams();
+  if ($("zero").checked) flags.set("zero","1");
+  if (withCell && selected) flags.set("cell",selected);
+  const v = Number($("variant").value);
+  const suffix = flags.toString();
+  return "#"+model+"-"+current.k+(v ? "-"+(v+1) : "")+(suffix ? "?"+suffix : "");
+}
+function openRecord() {
+  const [key, query] = location.hash.slice(1).split("?");
+  const [m, num, variant] = key.split("-");
+  if (!models.includes(m) || !byModel[m].has(Number(num))) return false;
+  const options = new URLSearchParams(query);
+  const v = Number(variant || 1)-1;
+  $(options.get("zero")==="1" ? "zero" : "compact").checked = true;
+  choose(m,Number(num),Number.isInteger(v) && v>=0 ? v : 0);
+  const cell = Number(options.get("cell"));
+  if (Number.isSafeInteger(cell)) inspect(cell);
+  return true;
+}
+$("model").onchange = e => choose(e.target.value,current.k);
+$("k").onchange = e => choose(model,Number(e.target.value));
+$("variant").onchange = e => choose(model,current.k,Number(e.target.value));
+$("compact").onchange = $("zero").onchange = () => {
+  const x = selected;
+  choose(model,current.k,Number($("variant").value));
+  inspect(x);
+};
+for (const [id,delta] of [["prev",-1],["next",1]]) {
+  $(id).onclick = () => choose(model,Number($("k").options[$("k").selectedIndex+delta].value));
+}
+const copyTimers = new Map();
+async function copyText(id, text, success, label) {
+  const button = $(id);
+  clearTimeout(copyTimers.get(id));
+  $("fallback").hidden = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const area = $("fallback");
+    area.value = text;
+    area.hidden = false;
+    area.focus();
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    if (!ok) { button.textContent="Скопируйте выделенный текст"; return; }
+    area.hidden = true;
+  }
+  button.textContent = success;
+  copyTimers.set(id, setTimeout(() => { button.textContent = label; },2000));
+}
+$("copy").onclick = () => {
+  const r = current;
+  const text = [formula(model,r),r.label,"s = "+r.start,"Центр\tПериоды",
+    ...r.centers.map(c => c.t+"\t"+c.periods.join(", ")),
+    "Фазы = "+$("phases").textContent].join("\n");
+  return copyText("copy",text,"Запись скопирована","Скопировать запись");
+};
+$("copyPhases").onclick = () => copyText("copyPhases",$("phases").textContent,
+  "Фазы скопированы","Скопировать фазы");
+$("share").onclick = () => copyText("share","https://burdanov.github.io/fork/"+recordHash(true),
+  "Ссылка скопирована","Ссылка на пример");
+const canvas = $("map");
+function buildMap() {
+  hitMap = Array.from({length:current.length},() => []);
+  const start = BigInt(current.start);
+  current.centers.forEach((c,j) => {
+    const t = BigInt(c.t);
+    for (const q of c.periods) {
+      const p = BigInt(q), i = BigInt(indexOfFork(q));
+      for (const shift of [-i,i]) {
+        const residue = Number(((t+shift-start)%p+p)%p);
+        for (let x=residue; x<current.length; x+=q) hitMap[x].push([j,q]);
+      }
+    }
+  });
+  canvas.setAttribute("aria-valuemax",current.length-1);
+  inspect(0);
+}
+function inspect(x) {
+  selected = Math.min(Math.max(0,x),current.length-1);
+  const hit = $("hit");
+  hit.replaceChildren(document.createTextNode("s + "+selected+"  ·  "));
+  const list = hitMap[selected];
+  if (!list.length) hit.append("Свободная клетка");
+  for (const [j,q] of list) {
+    const dot = make("span",undefined,"dot");
+    dot.style.setProperty("--color",colors[j%colors.length]);
+    dot.title = "Центр "+current.centers[j].t;
+    hit.append(dot," "+q+"  ");
+  }
+  canvas.setAttribute("aria-valuenow",selected);
+  canvas.setAttribute("aria-valuetext",hit.textContent);
+  draw();
+}
+function draw() {
+  const width = canvas.clientWidth;
+  if (!width || !hitMap) return;
+  const cols = Math.min(current.length,width > 680 ? 100 : width > 380 ? 60 : 40);
+  const pitch = Math.min(20,width/cols);
+  const height = Math.ceil(current.length/cols)*pitch;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width*scale);
+  canvas.height = Math.ceil(height*scale);
+  canvas.style.height = Math.ceil(height)+"px";
+  layout = {pitch,cols};
+  $("scale").textContent = "Клеток в строке · "+cols;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale,scale);
+  hitMap.forEach((hits,x) => {
+    const groups = [...new Set(hits.map(pair => pair[0]))];
+    const left = (x%cols)*pitch, top = Math.floor(x/cols)*pitch;
+    const size = pitch-1;
+    groups.forEach((g,b) => {
+      ctx.fillStyle = colors[g%colors.length];
+      ctx.fillRect(left+b*size/groups.length,top,size/groups.length,size);
+    });
+    if (x===selected) {
+      ctx.strokeStyle = "#132b38";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(left+1,top+1,size-1,size-1);
+    }
+  });
+}
+function point(e) {
+  if (!layout) return;
+  const {pitch,cols} = layout;
+  const col = Math.floor(e.offsetX/pitch), row = Math.floor(e.offsetY/pitch);
+  const x = row*cols+col;
+  if (col>=0 && col<cols && row>=0 && x<current.length && x!==selected) inspect(x);
+}
+canvas.onpointermove = point;
+canvas.onclick = point;
+canvas.onkeydown = e => {
+  const keys = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-layout.cols,ArrowDown:layout.cols,Home:-selected,End:current.length};
+  if (Object.hasOwn(keys,e.key)) { e.preventDefault(); inspect(selected+keys[e.key]); }
+};
+window.addEventListener("resize",draw);
+window.addEventListener("hashchange",openRecord);
+if (!openRecord()) choose("M",13);
+</script>
+</body>
+</html>

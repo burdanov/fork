@@ -1,0 +1,5 @@
+# Match the byte streams hashed by the M(13) checkpoints across platforms.
+* text=auto eol=lf
+scripts/check_two_joint.py text eol=crlf
+src/cuda/fork_cuda.cu text eol=crlf
+*.cmd text eol=crlf

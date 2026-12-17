@@ -40,7 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("forks", nargs="?", type=int, default=6, help="number of forks (default: 6)")
     parser.add_argument("--length", type=int, help="test just this interval length (1..512)")
-    parser.add_argument("--threads", type=int, help="solver threads (1..128; parallel search starts at 8 forks)")
+    parser.add_argument("--threads", type=int, help="solver threads (1..128; parallel search starts at 6 forks)")
     parser.add_argument("--cpu", type=Path, default=CPU, help="path to the portable fork_search executable")
     args = parser.parse_args()
     if not 1 <= args.forks <= 12:

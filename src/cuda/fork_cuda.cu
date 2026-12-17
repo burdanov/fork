@@ -24,14 +24,22 @@ static __device__ Domain singleton(int a) {
     return {a < 64 ? 1ull << a : 0, a >= 64 ? 1ull << (a - 64) : 0};
 }
 static __device__ int sum_warp(int x) {
+#if __CUDA_ARCH__ >= 800
+    return __reduce_add_sync(0xffffffff, x);
+#else
     for (int k = 16; k; k /= 2)
         x += __shfl_down_sync(0xffffffff, x, k);
     return __shfl_sync(0xffffffff, x, 0);
+#endif
 }
 static __device__ int min_warp(int x) {
+#if __CUDA_ARCH__ >= 800
+    return __reduce_min_sync(0xffffffff, x);
+#else
     for (int k = 16; k; k /= 2)
         x = min(x, __shfl_down_sync(0xffffffff, x, k));
     return __shfl_sync(0xffffffff, x, 0);
+#endif
 }
 static __device__ Domain qualifying(const unsigned short *s, int t, int lane, bool wide) {
     unsigned x = __ballot_sync(0xffffffff, s[lane] >= t),
@@ -39,12 +47,22 @@ static __device__ Domain qualifying(const unsigned short *s, int t, int lane, bo
     unsigned z = wide ? __ballot_sync(0xffffffff, s[64 + lane] >= t) : 0;
     return {(Word(y) << 32) | x, z};
 }
+// A single reduction returns the score and the first maximizing phase.
+// Invert the seven-bit phase index to break ties in favor of lower slots.
+static __device__ int ranked(int score, int slot) {
+    return (score << 7) + 127 - slot;
+}
 static __device__ int maximum(int a, int b, int c, Domain v, int lane) {
-    int best = max(((v.low >> lane) & 1) ? a : 0, ((v.low >> (32 + lane)) & 1) ? b : 0);
-    best = max(best, ((v.high >> lane) & 1) ? c : 0);
+    int best = max(((v.low >> lane) & 1) ? ranked(a, lane) : 0,
+                   ((v.low >> (32 + lane)) & 1) ? ranked(b, 32 + lane) : 0);
+    best = max(best, ((v.high >> lane) & 1) ? ranked(c, 64 + lane) : 0);
+#if __CUDA_ARCH__ >= 800
+    return __reduce_max_sync(0xffffffff, best);
+#else
     for (int k = 16; k; k /= 2)
         best = max(best, __shfl_down_sync(0xffffffff, best, k));
     return __shfl_sync(0xffffffff, best, 0);
+#endif
 }
 static __device__ void save(const Word *state, Domain chosen, int lane, int *winner, Word *out) {
     int prior = lane == 0 ? atomicCAS(winner, 0, 1) : 1;
@@ -65,6 +83,11 @@ extern "C" __global__ void advance(const Word *input, int count, const Word *col
         return;
     const Word *state = input + size_t(index) * StateWords;
     unsigned mask = unsigned(state[Words + PassCount]), root = state[Words + PassCount] >> 32;
+#if PackedRoots
+    // In a packed state, bits refer to the original holes of this root.
+    columns += root * PassCount * Words * 96;
+    supports += root * PassCount * Length;
+#endif
     Word holes = lane < Words ? state[lane] : 0;
     Domain own = lane < PassCount ? Domain{state[Words + lane], state[Extra + lane]} : Domain{};
     if (!__any_sync(0xffffffff, holes != 0)) {
@@ -129,7 +152,7 @@ extern "C" __global__ void advance(const Word *input, int count, const Word *col
                 int best = maximum(a, b, c, domains[warp][p], lane);
                 if (lane == 0)
                     maxima[warp][p] = best;
-                sum += best;
+                sum += best >> 7;
             }
         // A cover must meet the weighted demand even if each unassigned pass
         // attains its best gain. A phase losing more than the slack cannot occur.
@@ -139,7 +162,7 @@ extern "C" __global__ void advance(const Word *input, int count, const Word *col
         __syncwarp();
         for (int p = 0; p < PassCount; ++p)
             if (mask & (1u << p)) {
-                int threshold = maxima[warp][p] - slack;
+                int threshold = (maxima[warp][p] >> 7) - slack;
                 Domain dom = domains[warp][p];
                 if (threshold > 0)
                     dom = dom & qualifying(scores[warp][p], threshold, lane,
@@ -161,9 +184,8 @@ extern "C" __global__ void advance(const Word *input, int count, const Word *col
         Domain candidate = own;
         for (int p = 0; p < PassCount; ++p)
             if (mask & (1u << p)) {
-                Domain opt = domains[warp][p] & qualifying(scores[warp][p], maxima[warp][p], lane,
-                                                           p >= PassCount - DynamicPasses);
-                int a = opt.first();
+                // Slack filtering preserves every maximizing phase.
+                int a = 127 - (maxima[warp][p] & 127);
                 if (lane == p)
                     candidate = singleton(a);
                 if (lane < Words) {

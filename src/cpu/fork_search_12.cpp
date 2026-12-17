@@ -263,7 +263,7 @@ inline PhaseMask candidates(const Scores &s, int threshold, PhaseMask allowed) {
                     (PhaseMask(_mm512_cmpge_epu16_mask(s.hi, t)) << 32));
 }
 int rounds;
-constexpr int initialWeight = 24, stepCoefficient = 4;
+constexpr int initialWeight = 160;
 bool island = false;
 
 inline bool dominatedFast(const CellSet &h, int k, int a, PhaseMask allowed) {
@@ -372,6 +372,9 @@ bool search(CellSet h, unsigned mask, Phases &phase, const PhaseMask *domains,
     allowed[k] = domains[k];
   }
   int fewestOptions = 100, branchPass = -1, weightedNeed = _mm512_reduce_add_epi32(totalInitial);
+  // At the top of the tree many phases still fit the bound. Branch early
+  // there and spend the remaining iterations on the more constrained nodes.
+  const int maxRounds = n >= 14 ? std::min(rounds, 24) : rounds;
   // Each pass contributes at most its best weighted score. A phase losing
   // more than the total slack cannot appear in any completion of this node.
   for (int it = 0;; ++it) {
@@ -409,25 +412,39 @@ bool search(CellSet h, unsigned mask, Phases &phase, const PhaseMask *domains,
         branchPass = k;
       }
     }
-    if (it >= rounds || fewestOptions <= 1 || n < 8)
+    if (it >= maxRounds || fewestOptions <= 1 || n < 8)
       break;
     // Increase weights on missed cells and decrease them on overlapping hits.
-    CellSet once{}, multi{}, triple{};
+    // Count hits on 512 cells in parallel and handle the last word separately.
+    // These bitwise operations are independent per cell, so intersecting with
+    // the holes once at the end gives the same counts as masking every pass.
+    auto seen = zero, repeated = zero, again = zero;
+    PhaseMask seenLast = 0, repeatedLast = 0, againLast = 0;
     for (auto m = mask; m; m &= m - 1) {
       int k = std::countr_zero(m);
       PhaseMask opts = candidates(scores[k], maxScore[k], allowed[k]);
       int a = std::countr_zero(opts);
-      for (int w = 0; w < wordCount; ++w) {
-        PhaseMask cover = h.w[w] & passRows[k]->hits[a].w[w];
-        triple.w[w] |= cover & multi.w[w];
-        multi.w[w] |= cover & once.w[w];
-        once.w[w] |= cover;
-      }
+      const auto &hits = passRows[k]->hits[a];
+      auto cover = _mm512_loadu_si512(hits.w);
+      again = _mm512_or_si512(again, _mm512_and_si512(repeated, cover));
+      repeated = _mm512_or_si512(repeated, _mm512_and_si512(seen, cover));
+      seen = _mm512_or_si512(seen, cover);
+      againLast |= repeatedLast & hits.w[8];
+      repeatedLast |= seenLast & hits.w[8];
+      seenLast |= hits.w[8];
     }
+    auto active = _mm512_loadu_si512(h.w);
+    CellSet once, multi, triple;
+    _mm512_storeu_si512(once.w, _mm512_and_si512(seen, active));
+    _mm512_storeu_si512(multi.w, _mm512_and_si512(repeated, active));
+    _mm512_storeu_si512(triple.w, _mm512_and_si512(again, active));
+    once.w[8] = seenLast & h.w[8];
+    multi.w[8] = repeatedLast & h.w[8];
+    triple.w[8] = againLast & h.w[8];
     int mass = holeCount - once.size() + multi.size() + 3 * triple.size();
     if (!mass)
       break;
-    int step = std::clamp((stepCoefficient * slack + mass) / (2 * mass), 1, 80);
+    int step = std::clamp((19 * slack + 5 * mass) / (10 * mass), 1, 80);
     auto ds = _mm512_set1_epi16(static_cast<std::int16_t>(step)), cap = _mm512_set1_epi16(400),
          total = zero;
     for (int w = 0; w < wordCount; ++w) {

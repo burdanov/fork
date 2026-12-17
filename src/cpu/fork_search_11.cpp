@@ -113,7 +113,7 @@ inline PhaseMask candidates(const Scores &s, int threshold, PhaseMask allowed) {
   return allowed & (PhaseMask(_mm512_cmpge_epu16_mask(s.lo, t)) |
                     (PhaseMask(_mm512_cmpge_epu16_mask(s.hi, t)) << 32));
 }
-int rounds = 4;
+int rounds = 24;
 bool island = false;
 bool search(CellSet h, unsigned mask, Phases &phase, const PhaseMask *domains,
             const std::uint16_t *inherited = nullptr) {
@@ -146,18 +146,13 @@ bool search(CellSet h, unsigned mask, Phases &phase, const PhaseMask *domains,
     return false;
   }
   alignas(64) std::uint16_t cells[608]{};
-  const auto one = _mm512_set1_epi16(1), initial = _mm512_set1_epi16(64),
+  const auto one = _mm512_set1_epi16(1), initial = _mm512_set1_epi16(160),
              zero = _mm512_setzero_si512();
 
   auto mass0 = zero;
   for (int w = 0; w < 8; w++)
     for (int b = 0; b < 2; ++b) {
-      auto v = initial;
-      if (inherited) {
-        auto pv = _mm512_load_si512(inherited + 64 * w + 32 * b);
-        v = _mm512_srli_epi16(
-            _mm512_add_epi16(_mm512_add_epi16(pv, _mm512_slli_epi16(pv, 1)), initial), 2);
-      }
+      auto v = inherited ? _mm512_load_si512(inherited + 64 * w + 32 * b) : initial;
       auto masked = _mm512_maskz_mov_epi16((__mmask32)(h.w[w] >> (32 * b)), v);
       _mm512_store_si512(cells + 64 * w + 32 * b, masked);
       mass0 = _mm512_add_epi32(mass0, _mm512_madd_epi16(masked, one));
@@ -197,22 +192,27 @@ bool search(CellSet h, unsigned mask, Phases &phase, const PhaseMask *domains,
 
     // Adjust weights to penalize holes missed by the maximizing phases.
     // The update is heuristic; the next capacity bound remains exact.
-    CellSet once{}, multi{}, triple{};
+    // All 512 cells fit in one vector. Intersect with the holes only after
+    // counting overlaps, since each bit depends on that cell alone.
+    auto seen = zero, repeated = zero, again = zero;
     for (auto m = mask; m; m &= m - 1) {
       int k = std::countr_zero(m);
       PhaseMask opts = candidates(scores[k], max_score[k], allowed[k]);
       int a = std::countr_zero(opts);
-      for (int w = 0; w < 8; ++w) {
-        PhaseMask cover = h.w[w] & passes[k].hits[a].w[w];
-        triple.w[w] |= cover & multi.w[w];
-        multi.w[w] |= cover & once.w[w];
-        once.w[w] |= cover;
-      }
+      auto cover = _mm512_loadu_si512(passes[k].hits[a].w);
+      again = _mm512_or_si512(again, _mm512_and_si512(repeated, cover));
+      repeated = _mm512_or_si512(repeated, _mm512_and_si512(seen, cover));
+      seen = _mm512_or_si512(seen, cover);
     }
+    auto active = _mm512_loadu_si512(h.w);
+    CellSet once, multi, triple;
+    _mm512_storeu_si512(once.w, _mm512_and_si512(seen, active));
+    _mm512_storeu_si512(multi.w, _mm512_and_si512(repeated, active));
+    _mm512_storeu_si512(triple.w, _mm512_and_si512(again, active));
     int mass = need - once.size() + multi.size() + 3 * triple.size();
     if (!mass)
       break;
-    int step = std::clamp((3 * slack + mass) / (2 * mass), 1, 80);
+    int step = std::clamp((19 * slack + 5 * mass) / (10 * mass), 1, 80);
     auto ds = _mm512_set1_epi16(static_cast<short>(step)), cap = _mm512_set1_epi16(400),
          total = zero;
     for (int w = 0; w < 8; ++w) {

@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Альбом покрытий · Периодические вилки</title>
+<meta name="description" content="Точные максимумы и рекорды для 1–32 вилок. Выберите пример и исследуйте каждую клетку, фазы и центры.">
+<style>
+:root {
+  color-scheme: light;
+  --paper: #f5f5f0; --ink: #162f36; --muted: #536871; --rule: #dce4e2;
+  --teal: #006858; --pale: #e4f3ec; --rust: #944611; --sand: #fff1df;
+  --mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--ink); background: var(--paper); font: 15px/1.45 "Segoe UI", Arial, sans-serif }
+header, main, footer { width: min(1510px, 96%); margin: auto }
+header { display: flex; align-items: center; gap: 16px; padding: 28px 0 22px }
+header svg { width: 58px; flex: none }
+h1, h2, p { margin: 0 }
+h1 { font: bold clamp(25px, 3vw, 37px)/1.12 Georgia, serif; letter-spacing: -.025em }
+h2 { font-size: 19px; line-height: 1.3; letter-spacing: -.02em }
+p, small { color: var(--muted) }
+header p { margin-top: 5px }
+nav { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-left: auto; font-size: 14px }
+nav a { text-underline-offset: 3px }
+a { color: var(--teal) }
+button, select { font: inherit; color: inherit; cursor: pointer; border: 1px solid #becdca; background: white; border-radius: 7px; padding: 7px 10px }
+button:hover:enabled, select:hover { background: #edf5f2; border-color: var(--teal) }
+button:disabled { opacity: .42; cursor: default }
+:focus-visible { outline: 3px solid #2484c6; outline-offset: 1px }
+main { display: grid; grid-template-columns: minmax(461px, 35%) minmax(0, 1fr); align-items: start; gap: 20px }
+section { background: white; border: 1px solid var(--rule); border-radius: 14px; min-width: 0; overflow: hidden }
+#detail { grid-column: 2; grid-row: 1; scroll-margin-top: 12px }
+#summary { grid-column: 1; grid-row: 1; scroll-margin-top: 12px }
+.topline, .controls, .row, .legend { display: flex; align-items: center; gap: 10px; flex-wrap: wrap }
+.row { justify-content: space-between }
+.topline { padding: 18px 16px 10px; justify-content: space-between }
+.legend { color: var(--muted); font-size: 13px }
+.legend b { font-size: 16px; margin-right: 3px }
+.exact { color: var(--teal) }
+.bound { color: var(--rust) }
+.scroll { overflow-x: auto }
+table { border-collapse: collapse; width: 100% }
+#overview { font-variant-numeric: tabular-nums; min-width: 417px }
+#overview th { padding: 7px 2px; font-size: 14px; background: #f4f7f6 }
+#overview td, #overview tbody th { border-top: 1px solid #edf1ef; text-align: center; padding: 1px; color: #b7c4c6 }
+#overview tbody th { font-size: 13px; font-weight: 600; color: var(--muted); width: 31px }
+#overview button { padding: 4px 2px; width: 100%; font-size: 13px; border: 0; border-radius: 5px }
+#overview .selected, #overview .selected button { background: #edf6f1 }
+#overview .selected th { font-weight: 700; color: var(--teal) }
+#overview button:hover { background: #d8ede4 }
+#overview button[aria-current] { color: white; background: var(--teal); font-weight: bold }
+#summary p { font-size: 13px; padding: 12px 16px 15px; border-top: 1px solid var(--rule) }
+.block { padding: 20px 24px }
+.controls { background: #f4f7f6; border-bottom: 1px solid var(--rule); align-items: end }
+.controls label { font-size: 13px; color: var(--muted); font-weight: 600 }
+.controls select { display: block; width: 100%; margin-top: 4px; font-weight: 500; font-size: 15px; color: var(--ink); height: 38px }
+.controls button { width: 35px; height: 38px; padding: 0; font-size: 20px }
+.controls label:first-child { flex: 1 1 190px }
+.controls label:last-child { flex: 1 1 180px; min-width: 0 }
+.step { display: flex; gap: 4px; align-items: end }
+.step select { min-width: 60px }
+#formula { font: bold 34px/1.2 Georgia, serif; letter-spacing: -.02em }
+#status { display: inline-block; font-size: 13px; font-weight: 600; border-radius: 20px; padding: 4px 10px; background: var(--pale) }
+#status.bound { background: var(--sand) }
+#copy { color: white; background: var(--teal); border-color: var(--teal); font-size: 14px; font-weight: 600; padding: 9px 14px }
+#copy:hover { background: #004e42 }
+.start { background: #f4f7f6; border-radius: 8px; padding: 10px 14px; margin: 18px 0 0 }
+.start p, .start label { font-size: 13px }
+.start label { display: flex; align-items: center; gap: 5px; cursor: pointer; color: var(--teal) }
+.switches { display: flex; flex-wrap: wrap; gap: 6px 16px }
+.start input { margin: 0; accent-color: var(--teal) }
+.digits { font-family: var(--mono); overflow-wrap: anywhere; user-select: all; font-variant-numeric: tabular-nums }
+#start { font-size: clamp(17px, 1.6vw, 23px) }
+#note { margin: 7px 0 0; font-size: 14px }
+#fallback { width: 100%; height: 160px; margin-top: 12px; font: 14px var(--mono) }
+#groups { border-spacing: 0; table-layout: fixed }
+#groups th { text-align: left; font-size: 14px; color: var(--muted); font-weight: 600; padding-bottom: 9px }
+#groups th:first-child { width: 39% }
+#groups td { border-top: 1px solid var(--rule); padding: 13px 10px 13px 0; vertical-align: middle }
+#groups td:last-child { padding-right: 0 }
+.center { display: flex; align-items: baseline; gap: 9px }
+.dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; background: var(--color); flex: none }
+.periods { display: flex; flex-wrap: wrap; gap: 5px }
+.periods span { font: 15px/1.4 var(--mono); padding: 2px 6px; border-radius: 5px; background: #edf2f2; background: color-mix(in srgb, var(--color) 10%, white); border: 1px solid transparent }
+.periods .single { background: white; border: 1px dashed var(--color) }
+#groups.long th:first-child { width: 47% }
+#groups.long .digits { font-size: 14px }
+#key { font-size: 13px; margin-top: 4px }
+.phases { border-top: 1px solid var(--rule) }
+.phases p { font-size: 13px; margin: 5px 0 8px }
+#phases { font: 16px/1.55 var(--mono); overflow-wrap: anywhere; user-select: all }
+#copyPhases, #share { font-size: 14px; color: var(--teal) }
+#ratio { font-variant-numeric: tabular-nums; margin-top: 6px; font-size: 14px }
+.grid { border-top: 1px solid var(--rule) }
+#map { width: 100%; display: block; margin: 15px 0 8px; cursor: crosshair }
+#hit { font-size: 14px; min-height: 22px; overflow-wrap: anywhere }
+details { border-top: 1px solid var(--rule); color: var(--muted); font-size: 14px }
+summary { color: var(--ink); cursor: pointer; font-weight: 600 }
+details p { margin-top: 7px }
+footer { padding: 14px 0 28px; color: var(--muted); font-size: 13px }
+.mobile { display: none }
+@media (max-width: 1120px) {
+  main { grid-template-columns: 430px minmax(0, 1fr); gap: 12px }
+  .block { padding: 16px }
+  #groups.long th:first-child { width: 41% }
+}
+@media (max-width: 960px) {
+  header, main, footer { width: min(760px, 96%) }
+  main { display: flex; flex-direction: column }
+  section { width: 100% }
+  .mobile { display: inline-block; margin-left: auto; font-size: 14px }
+}
+@media (max-width: 580px) {
+  header { gap: 9px; padding: 19px 0 13px; flex-wrap: wrap }
+  header svg { width: 36px }
+  header p { display: none }
+  nav { order: 3; width: 100%; gap: 5px 12px }
+  .block { padding: 14px }
+  #formula { font-size: 28px }
+  .controls label:first-child, .controls label:last-child { flex-basis: 100%; min-width: 0 }
+  .controls select { font-size: 14px }
+  #groups th:first-child, #groups.long th:first-child { width: 30% }
+  nav { overflow-wrap: anywhere }
+  .controls select, .center { min-width: 0 }
+  #groups.long, #groups.long tbody, #groups.long tr, #groups.long td { display: block }
+  #groups.long thead { display: none }
+  #groups.long td { padding: 10px 0 }
+  #groups.long td:last-child { border: none; padding-top: 0 }
+  #groups.long td:first-child::before { content: "Центр"; font-size: 12px; color: var(--muted) }
+}
+@media print {
+  body { background: white }
+  main { display: block }
+  #summary, header, footer, button, .mobile, details, .controls, #hit { display: none }
+  section { border: none }
+  tr { break-inside: avoid }
+  * { print-color-adjust: exact }
+}
+</style>
+</head>
+<body>
+<header>
+  <svg viewBox="0 0 60 55" aria-hidden="true">
+    <path d="M4 35V9H30V35M30 9V2" stroke="#006858" fill="none" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M19 42V21H55V42M37 21V14" stroke="#cd752b" fill="none" stroke-width="4" stroke-linejoin="round"/>
+    <path d="M0 49H60" stroke="#18323b" stroke-width="2"/>
+    <g fill="#18323b"><circle cx="4" cy="49" r="3"/><circle cx="19" cy="49" r="3"/><circle cx="30" cy="49" r="3"/><circle cx="55" cy="49" r="3"/></g>
+  </svg>
+  <div><h1>Альбом покрытий</h1><p>Периодические вилки · центры, периоды и фазы</p></div>
+  <nav aria-label="Исследование">
+    <a href="https://github.com/burdanov/fork">О задаче</a>
+    <a href="https://github.com/burdanov/fork/blob/main/docs/free-cell.md">Свободная клетка</a>
+    <a href="https://github.com/burdanov/fork/blob/main/docs/ratios.md">Рост M</a>
+  </nav>
+  <a class="mobile" href="#summary">К таблице ↓</a>
+</header>
+<main>
+  <section id="detail" aria-label="Выбранное покрытие">
+    <div class="block controls">
+      <label>Модель<select id="model"></select></label>
+      <div class="step">
+        <button id="prev" aria-label="Предыдущее k">‹</button>
+        <label>k<select id="k"></select></label>
+        <button id="next" aria-label="Следующее k">›</button>
+      </div>
+      <label>Вариант<select id="variant"></select></label>
+    </div>
+    <div class="block">
+      <div class="row">
+        <div class="legend"><h2 id="formula" aria-live="polite"></h2><span id="status"></span></div>
+        <div class="legend"><button id="share">Ссылка на пример</button><button id="copy">Скопировать запись</button></div>
+      </div>
+      <p id="ratio" hidden></p>
+      <p id="note"></p>
+      <textarea id="fallback" hidden readonly aria-label="Запись для копирования"></textarea>
+      <div class="start">
+        <div class="row">
+          <p>Начало отрезка s</p>
+          <div class="switches" role="radiogroup" aria-label="Система координат">
+            <label><input id="compact" type="radio" name="coordinates" checked>Компактные центры</label>
+            <label><input id="zero" type="radio" name="coordinates">Начало в нуле</label>
+          </div>
+        </div>
+        <div class="digits" id="start"></div>
+      </div>
+    </div>
+    <div class="block grid">
+      <div class="row"><h2>Покрытие по клеткам</h2><small id="scale"></small></div>
+      <small>Цвет указывает центр. Выберите клетку мышью, касанием или стрелками, чтобы увидеть периоды.</small>
+      <canvas id="map" role="slider" tabindex="0" aria-label="Смещение от начала отрезка" aria-valuemin="0"></canvas>
+      <p id="hit" aria-live="polite"></p>
+    </div>
+    <div class="block" style="padding-top:0">
+      <table id="groups">
+        <thead><tr><th>Центр</th><th>Периоды</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="key"></p>
+    </div>
+    <div class="block phases">
+      <div class="row"><h2>Фазы от начала отрезка</h2><button id="copyPhases">Скопировать фазы</button></div>
+      <p id="phaseOrder"></p>
+      <div id="phases"></div>
+    </div>
+    <details class="block">
+      <summary>Как восстановить покрытие</summary>
+      <p>Периоды одной вилки равны 6i − 1 и 6i + 1. Для периода q берём i = ⌊(q + 1) / 6⌋. Центр t покрывает клетку x, когда x ≡ t − i или x ≡ t + i по модулю q.</p>
+      <p>Отрезок длины L начинается в s и заканчивается в s + L − 1. Сдвиг всех центров и начала на одно и то же целое сохраняет покрытие.</p>
+      <p>Группы идут по возрастанию наименьшего периода. По умолчанию у периода 5 центр 0. Из двух направлений выбирается ближайшее к нулю начало с учётом сдвигов на общий период.</p>
+      <p>В режиме «Начало в нуле» из каждого центра вычитается s. Полученное число заменяется ближайшим к нулю представителем по модулю НОК периодов этого центра. Это сохраняет фазы всех выбранных проходов. Кнопка копирует запись в выбранной системе координат.</p>
+      <p>Фазы перечислены в порядке возрастания периодов независимо от группировки по центрам. Для периода q фаза a = (t − s − i) mod q. Если считать клетки с нуля, зубцы попадают в остатки a и (a + 2i) mod q.</p>
+      <p>Цвет клетки соответствует центру. Полосы разных цветов отмечают попадания нескольких центров. Наведите указатель или перемещайтесь стрелками, чтобы увидеть периоды в выбранной клетке.</p>
+    </details>
+  </section>
+  <section id="summary" aria-label="Все значения">
+    <div class="topline">
+      <h2>Все значения</h2>
+      <div class="legend"><span class="exact"><b>=</b> максимум</span><span class="bound"><b>≥</b> нижняя граница</span></div>
+    </div>
+    <p>В <b>W</b> оба периода каждой вилки получают один центр. В <b>C</b> их можно разделить. Индекс ₂ или ₃ задаёт предел числа центров. В столбце <b>C</b> без индекса у всех периодов общий центр.</p>
+    <div class="scroll"><table id="overview"></table></div>
+    <p>Выберите число, чтобы открыть расстановку. Прочерк означает, что записи нет. Точность относится к длине отрезка. Список примеров не исчерпывает все возможные расстановки.</p>
+    <p>В M для каждого набора фаз выбрана запись с наименьшим числом центров. Например, для M(13) достаточно трёх центров, если разделить некоторые пары периодов.</p>
+  </section>
+</main>
+<footer>Для M фазы свободны. Для C все периоды имеют общий центр. Для Q оставлены отдельные проходы с простыми периодами, для P — только вилки с двумя простыми периодами. Число k сохраняет исходную нумерацию вилок.</footer>
+<script>
+"use strict";
+const records = PLACEHOLDER_RECORDS;
+const titles = {
+  M: ["M", "Свободные фазы"],
+  C: ["C", "Общий центр"],
+  W2: ["W₂", "Два центра, целые вилки"],
+  C2: ["C₂", "Два центра, по периодам"],
+  W3: ["W₃", "Три центра, целые вилки"],
+  C3: ["C₃", "Три центра, по периодам"],
+  Q: ["Q", "Простые периоды"],
+  P: ["P", "Два простых периода на вилку"]
+};
+const colors = ["#007b6b","#cc7026","#576bc2","#b64665","#7f569d","#6c831b","#198ab0","#754428"];
+const $ = id => document.getElementById(id);
+const make = (tag, text, cls) => {
+  const el = document.createElement(tag);
+  if (text !== undefined) el.textContent = text;
+  if (cls) el.className = cls;
+  return el;
+};
+const models = Object.keys(titles).filter(m => records.some(r => r.models.includes(m)));
+const byModel = {};
+const nums = values => [...new Set(values)].sort((a,b) => a-b);
+const ks = nums(records.map(r => r.k));
+for (const m of models) {
+  const rows = records.filter(r => r.models.includes(m));
+  byModel[m] = new Map(nums(rows.map(r => r.k)).map(k => [
+    k, rows.filter(r => r.k === k).sort((a,b) => b.length-a.length || a.variant-b.variant)
+  ]));
+  $("model").add(new Option(titles[m].join(" · "), m));
+}
+const formula = (m,r) => titles[m][0]+"("+r.k+") "+(r.exact ? "=" : "≥")+" "+r.length;
+const summary = $("overview");
+const heading = summary.createTHead().insertRow();
+heading.append(make("th","k"));
+for (const m of models) {
+  const th = make("th",titles[m][0]);
+  th.title = titles[m][1];
+  heading.append(th);
+}
+const body = summary.createTBody();
+for (const k of ks) {
+  const tr = body.insertRow();
+  tr.id = "row"+k;
+  const th = make("th",k);
+  th.scope = "row";
+  tr.append(th);
+  for (const m of models) {
+    const td = tr.insertCell();
+    const rows = byModel[m].get(k);
+    if (!rows) { td.textContent = "—"; continue; }
+    const r = rows[0];
+    const btn = make("button", (r.exact ? "" : "≥")+r.length, r.exact ? "exact" : "bound");
+    btn.id = "value"+m+"-"+k;
+    btn.title = titles[m][1]+" · "+formula(m,r);
+    btn.setAttribute("aria-label",btn.title);
+    btn.onclick = () => {
+      choose(m,k);
+      if ($("detail").getBoundingClientRect().top < 0) $("detail").scrollIntoView();
+    };
+    td.append(btn);
+  }
+}
+const indexOfFork = q => Math.floor((q+1)/6);
+function origin(r) {
+  const gcd = (a,b) => b === 0n ? a : gcd(b,a%b);
+  const centers = r.centers.map(c => {
+    let n = 1n;
+    for (const q of c.periods) n = n / gcd(n,BigInt(q)) * BigInt(q);
+    let t = (BigInt(c.t)-BigInt(r.start)) % n;
+    if (t < 0n) t += n;
+    if (2n*t > n) t -= n;
+    return {...c,t:t.toString()};
+  });
+  return {...r,start:"0",centers};
+}
+let model, current, hitMap, selected = 0, layout;
+function choose(m,k,v=0) {
+  model = m;
+  const available = [...byModel[m].keys()];
+  if (!byModel[m].has(k)) k = available.reduce((a,b) => Math.abs(b-k)<Math.abs(a-k) ? b : a);
+  const choices = byModel[m].get(k);
+  if (!choices[v]) v = 0;
+  const entry = choices[v];
+  current = $("zero").checked ? origin(entry) : entry;
+  $("model").value = m;
+  $("k").replaceChildren(...available.map(n => new Option(n,n)));
+  $("k").value = k;
+  $("prev").disabled = k === available[0];
+  $("next").disabled = k === available.at(-1);
+  $("variant").replaceChildren(...choices.map((r,j) => new Option((j+1)+" · "+r.label,j)));
+  $("variant").value = v;
+  $("variant").disabled = choices.length === 1;
+  summary.querySelector(".selected")?.classList.remove("selected");
+  summary.querySelector("[aria-current]")?.removeAttribute("aria-current");
+  $("row"+k).classList.add("selected");
+  $("value"+m+"-"+k).setAttribute("aria-current","true");
+  $("formula").textContent = formula(m,current);
+  document.title = $("formula").textContent+" · Альбом покрытий";
+  const prev = byModel[m].get(k-1)?.[0];
+  const compare = prev?.exact && current.exact;
+  $("ratio").hidden = !compare;
+  $("ratio").textContent = compare
+    ? titles[m][0]+"("+k+") / "+titles[m][0]+"("+(k-1)+") = "+current.length+" / "+prev.length+
+      " ≈ "+(current.length/prev.length).toLocaleString("ru-RU",{minimumFractionDigits:5,maximumFractionDigits:5})
+    : "";
+  $("status").className = current.exact ? "exact" : "bound";
+  $("status").textContent = current.exact ? "Точный максимум" : "Нижняя граница";
+  $("start").textContent = current.start;
+  $("note").textContent = current.label;
+  if (m === "W2" || m === "W3") {
+    $("note").textContent = "Каждой вилке назначается один центр сразу для двух её периодов.";
+  } else if (m === "C2" || m === "C3") {
+    const owner = new Map(current.centers.flatMap((c,j) => c.periods.map(q => [q,j])));
+    const q = [...owner.keys()].sort((a,b)=>a-b).find(p => p%6===5 && owner.get(p)!==owner.get(p+2));
+    $("note").textContent = "Периоды одной вилки можно разделять. " + (q === undefined
+      ? "В этом примере все вилки остались целыми."
+      : "Например, периоды "+q+" и "+(q+2)+" здесь назначены разным центрам.");
+  }
+  $("fallback").hidden = true;
+  $("copy").textContent = "Скопировать запись";
+  $("copyPhases").textContent = "Скопировать фазы";
+  $("share").textContent = "Ссылка на пример";
+  const qs = nums(current.centers.flatMap(c => c.periods));
+  $("phaseOrder").textContent = m === "P" || m === "Q"
+    ? "Периоды в порядке фаз · "+qs.join(", ")
+    : "По возрастанию периодов · "+qs.slice(0,4).join(", ")+(qs.length>4 ? ", …" : "");
+  $("phases").textContent = "["+current.phases.join(", ")+"]";
+  const table = $("groups").tBodies[0];
+  table.replaceChildren();
+  $("groups").classList.toggle("long", current.centers.some(c => c.t.length > 13));
+  let hasSingles = false;
+  current.centers.forEach((c,j) => {
+    const tr = table.insertRow();
+    tr.style.setProperty("--color",colors[j%colors.length]);
+    const left = make("div",undefined,"center");
+    left.append(make("span",undefined,"dot"),make("span",c.t,"digits"));
+    tr.insertCell().append(left);
+    const periods = make("div",undefined,"periods");
+    const values = [...c.periods].sort((a,b) => a-b);
+    for (let a=0; a<values.length; a++) {
+      const q = values[a];
+      const paired = a+1<values.length && indexOfFork(values[a+1]) === indexOfFork(q);
+      const tag = make("span",paired ? q+", "+values[++a] : q,paired ? "" : "single");
+      if (!paired) hasSingles = true;
+      tag.title = "Вилка "+indexOfFork(q);
+      periods.append(tag);
+    }
+    tr.insertCell().append(periods);
+  });
+  $("key").textContent = hasSingles
+    ? (m === "Q"
+      ? "Пунктир отмечает простые периоды, у которых второй период вилки составной."
+      : "Пары периодов одной вилки собраны вместе. Пунктир отмечает отдельно назначенный период.")
+    : "В каждой паре указаны оба периода одной вилки.";
+  buildMap();
+  if (location.protocol !== "file:") history.replaceState(null,"",recordHash());
+}
+function recordHash(withCell=false) {
+  const flags = new URLSearchParams();
+  if ($("zero").checked) flags.set("zero","1");
+  if (withCell && selected) flags.set("cell",selected);
+  const v = Number($("variant").value);
+  const suffix = flags.toString();
+  return "#"+model+"-"+current.k+(v ? "-"+(v+1) : "")+(suffix ? "?"+suffix : "");
+}
+function openRecord() {
+  const [key, query] = location.hash.slice(1).split("?");
+  const [m, num, variant] = key.split("-");
+  if (!models.includes(m) || !byModel[m].has(Number(num))) return false;
+  const options = new URLSearchParams(query);
+  const v = Number(variant || 1)-1;
+  $(options.get("zero")==="1" ? "zero" : "compact").checked = true;
+  choose(m,Number(num),Number.isInteger(v) && v>=0 ? v : 0);
+  const cell = Number(options.get("cell"));
+  if (Number.isSafeInteger(cell)) inspect(cell);
+  return true;
+}
+$("model").onchange = e => choose(e.target.value,current.k);
+$("k").onchange = e => choose(model,Number(e.target.value));
+$("variant").onchange = e => choose(model,current.k,Number(e.target.value));
+$("compact").onchange = $("zero").onchange = () => {
+  const x = selected;
+  choose(model,current.k,Number($("variant").value));
+  inspect(x);
+};
+for (const [id,delta] of [["prev",-1],["next",1]]) {
+  $(id).onclick = () => choose(model,Number($("k").options[$("k").selectedIndex+delta].value));
+}
+const copyTimers = new Map();
+async function copyText(id, text, success, label) {
+  const button = $(id);
+  clearTimeout(copyTimers.get(id));
+  $("fallback").hidden = true;
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const area = $("fallback");
+    area.value = text;
+    area.hidden = false;
+    area.focus();
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    if (!ok) { button.textContent="Скопируйте выделенный текст"; return; }
+    area.hidden = true;
+  }
+  button.textContent = success;
+  copyTimers.set(id, setTimeout(() => { button.textContent = label; },2000));
+}
+$("copy").onclick = () => {
+  const r = current;
+  const text = [formula(model,r),r.label,"s = "+r.start,"Центр\tПериоды",
+    ...r.centers.map(c => c.t+"\t"+c.periods.join(", ")),
+    "Фазы = "+$("phases").textContent].join("\n");
+  return copyText("copy",text,"Запись скопирована","Скопировать запись");
+};
+$("copyPhases").onclick = () => copyText("copyPhases",$("phases").textContent,
+  "Фазы скопированы","Скопировать фазы");
+$("share").onclick = () => copyText("share","https://burdanov.github.io/fork/"+recordHash(true),
+  "Ссылка скопирована","Ссылка на пример");
+const canvas = $("map");
+function buildMap() {
+  hitMap = Array.from({length:current.length},() => []);
+  const start = BigInt(current.start);
+  current.centers.forEach((c,j) => {
+    const t = BigInt(c.t);
+    for (const q of c.periods) {
+      const p = BigInt(q), i = BigInt(indexOfFork(q));
+      for (const shift of [-i,i]) {
+        const residue = Number(((t+shift-start)%p+p)%p);
+        for (let x=residue; x<current.length; x+=q) hitMap[x].push([j,q]);
+      }
+    }
+  });
+  canvas.setAttribute("aria-valuemax",current.length-1);
+  inspect(0);
+}
+function inspect(x) {
+  selected = Math.min(Math.max(0,x),current.length-1);
+  const hit = $("hit");
+  hit.replaceChildren(document.createTextNode("s + "+selected+"  ·  "));
+  const list = hitMap[selected];
+  if (!list.length) hit.append("Свободная клетка");
+  for (const [j,q] of list) {
+    const dot = make("span",undefined,"dot");
+    dot.style.setProperty("--color",colors[j%colors.length]);
+    dot.title = "Центр "+current.centers[j].t;
+    hit.append(dot," "+q+"  ");
+  }
+  canvas.setAttribute("aria-valuenow",selected);
+  canvas.setAttribute("aria-valuetext",hit.textContent);
+  draw();
+}
+function draw() {
+  const width = canvas.clientWidth;
+  if (!width || !hitMap) return;
+  const cols = Math.min(current.length,width > 680 ? 100 : width > 380 ? 60 : 40);
+  const pitch = Math.min(20,width/cols);
+  const height = Math.ceil(current.length/cols)*pitch;
+  const scale = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width*scale);
+  canvas.height = Math.ceil(height*scale);
+  canvas.style.height = Math.ceil(height)+"px";
+  layout = {pitch,cols};
+  $("scale").textContent = "Клеток в строке · "+cols;
+  const ctx = canvas.getContext("2d");
+  ctx.scale(scale,scale);
+  hitMap.forEach((hits,x) => {
+    const groups = [...new Set(hits.map(pair => pair[0]))];
+    const left = (x%cols)*pitch, top = Math.floor(x/cols)*pitch;
+    const size = pitch-1;
+    groups.forEach((g,b) => {
+      ctx.fillStyle = colors[g%colors.length];
+      ctx.fillRect(left+b*size/groups.length,top,size/groups.length,size);
+    });
+    if (x===selected) {
+      ctx.strokeStyle = "#132b38";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(left+1,top+1,size-1,size-1);
+    }
+  });
+}
+function point(e) {
+  if (!layout) return;
+  const {pitch,cols} = layout;
+  const col = Math.floor(e.offsetX/pitch), row = Math.floor(e.offsetY/pitch);
+  const x = row*cols+col;
+  if (col>=0 && col<cols && row>=0 && x<current.length && x!==selected) inspect(x);
+}
+canvas.onpointermove = point;
+canvas.onclick = point;
+canvas.onkeydown = e => {
+  const keys = {ArrowLeft:-1,ArrowRight:1,ArrowUp:-layout.cols,ArrowDown:layout.cols,Home:-selected,End:current.length};
+  if (Object.hasOwn(keys,e.key)) { e.preventDefault(); inspect(selected+keys[e.key]); }
+};
+window.addEventListener("resize",draw);
+window.addEventListener("hashchange",openRecord);
+if (!openRecord()) choose("M",13);
+</script>
+</body>
+</html>

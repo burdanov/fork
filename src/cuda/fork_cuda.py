@@ -11,6 +11,7 @@ from array import array
 import ctypes as ct
 from ctypes.util import find_library
 import hashlib
+from itertools import product
 import json
 import os
 from pathlib import Path
@@ -65,7 +66,10 @@ def load_nvrtc(explicit_path):
 
 
 class Cuda:
-    def __init__(self, words, passes, length, nvrtc_path, dynamic=0):
+    def __init__(self, words, passes, length, nvrtc_path, dynamic=0, packed=False, *, kernel_path=None):
+        self.words = words
+        self.length = length
+        self.packed = packed
         nvrtc = load_nvrtc(nvrtc_path)
         self.driver = ct.WinDLL("nvcuda.dll") if os.name == "nt" else ct.CDLL("libcuda.so.1")
         driver = self.driver
@@ -87,9 +91,11 @@ class Cuda:
 
         definitions = f"#define Words {words}\n#define PassCount {passes}\n#define Length {length}\n"
         definitions += f"#define DynamicPasses {dynamic}\n"
-        source = definitions.encode() + Path(__file__).with_suffix(".cu").read_bytes()
+        definitions += f"#define PackedRoots {int(packed)}\n"
+        kernel_path = kernel_path or Path(__file__).with_suffix(".cu")
+        source = definitions.encode() + kernel_path.read_bytes()
         program = PTR()
-        checked(nvrtc.nvrtcCreateProgram, ct.byref(program), source, b"fork_cuda.cu", 0, None, None)
+        checked(nvrtc.nvrtcCreateProgram, ct.byref(program), source, kernel_path.name.encode(), 0, None, None)
         try:
             options = (STRING * 2)(f"--gpu-architecture=compute_{arch}".encode(), b"--std=c++17")
             status = nvrtc.nvrtcCompileProgram(program, len(options), options)
@@ -174,6 +180,44 @@ def base_configurations(length, fixed, phases, hit_masks, reflection=None):
     return roots
 
 
+def canonical_roots(length, fixed, phases, hit_masks):
+    """Reduce 5,7,25,35,49 globally before translating a maximal run.
+
+    Only valid for the left-anchored decision, where extending a run is OK.
+    For 25 and 49 a single visible tooth can always be paired with another
+    visible one. For 25 the two resulting orientations modulo 5 are exchanged
+    by reflection. For 35 an isolated tooth can have two equivalent phases.
+    See README for the proof, including why the tie break must come last.
+    """
+    if tuple(fixed) != (0, 1, 7, 10, 15):
+        raise ValueError("canonical roots require the five standard initial passes")
+    p5, p7, p25, p35, p49 = fixed
+    roots = []
+    for x, y in product(phases[p5], phases[p7]):
+        def visible(r):
+            return (r - x) % 5 not in (0, 2) and (r - y) % 7 not in (0, 2)
+
+        def keep35(a):
+            left, right = visible(a), visible(a + 12)
+            if left and right:
+                return True
+            if left:
+                return not visible(a - 12) and a < (a - 12) % 35
+            if right:
+                return not visible(a + 24) and a < (a + 12) % 35
+            return False
+
+        us = [u for u in phases[p25] if (u - x) % 5 == 1]
+        vs = [v for v in phases[p35] if keep35(v)]
+        ws = [w for w in phases[p49] if (w - y) % 7 in (1, 3, 4, 6)]
+        h = ((1 << length) - 1) & ~(hit_masks[p5][x] | hit_masks[p7][y])
+        for u, v, w in product(us, vs, ws):
+            missing = h & ~(hit_masks[p25][u] | hit_masks[p35][v] | hit_masks[p49][w])
+            roots.append((missing, (x, y, u, v, w)))
+    roots.sort(key=lambda root: -root[0].bit_count())
+    return roots
+
+
 def undominated(holes, choices, masks, period, gap):
     """Keep maximal sets of hits, breaking ties by phase number."""
     actual = {a: holes & masks[a] for a in choices}
@@ -193,19 +237,22 @@ def undominated(holes, choices, masks, period, gap):
     return result
 
 
-def append_table(length, words, period, gap, phases, hit_masks, columns, supports):
+def append_table(gpu, period, gap, slots, cells, columns, supports):
     """Store 96 hit columns per pass and a two-word phase mask for each cell."""
-    if not 1 <= len(phases) <= 96:
+    if not 1 <= len(slots) <= 96:
         raise ValueError("the CUDA kernel supports 1..96 candidate phases per pass")
-    masks = [hit_masks[a] for a in phases] + [0] * (96 - len(phases))
-    for w in range(words):
-        columns.extend((mask >> (64 * w)) & LOW64 for mask in masks)
-    mapped = {a: 1 << i for i, a in enumerate(phases)}
-    residues = [mapped.get(r, 0) | mapped.get((r - gap) % period, 0) for r in range(period)]
-    for cell in range(length):
-        support = residues[cell % period]
+    masks = [0] * 96
+    for cell, x in enumerate(cells):
+        support = 0
+        for phase in (x % period, (x - gap) % period):
+            slot = slots.get(phase)
+            if slot is not None:
+                masks[slot] |= 1 << cell
+                support |= 1 << slot
         supports.extend((support & LOW64, support >> 64))
-    return mapped
+    supports.extend([0] * (2 * (gpu.length - len(cells))))
+    for w in range(gpu.words):
+        columns.extend((mask >> (64 * w)) & LOW64 for mask in masks)
 
 
 def valid_cover(phases, length, periods, gaps, mode):
@@ -221,22 +268,31 @@ def valid_cover(phases, length, periods, gaps, mode):
 
 def search_partition(gpu, length, periods, gaps, fixed, shared, wide, roots, phase_lists,
                      hit_masks, batch, mode):
-    words = (length + 63) // 64
+    words = gpu.words
     tail = shared + wide
     passes = len(tail)
     stride = 8 * (7 * words + 2 * passes + 1)
     columns = array("Q")
     supports = array("Q")
-    slots = {}
-    for j in tail:
-        slots[j] = append_table(length, words, periods[j], gaps[j], phase_lists[j], hit_masks[j],
-                                columns, supports)
+    slots = {j: {a: i for i, a in enumerate(phase_lists[j])} for j in tail}
     states = array("Q")
     for index, (holes, _) in enumerate(roots):
+        if gpu.packed or index == 0:
+            cells = range(length)
+            if gpu.packed:
+                # Later passes can only remove holes. Keep the original order
+                # so the rare-cell tie break and the search tree are identical.
+                cells = [x for x in cells if holes & (1 << x)]
+                if len(cells) > gpu.length:
+                    raise ValueError("too many root holes for CUDA kernel")
+            for j in tail:
+                append_table(gpu, periods[j], gaps[j], slots[j], cells, columns, supports)
         domains = []
         for j in tail:
             choices = undominated(holes, phase_lists[j], hit_masks[j], periods[j], gaps[j])
-            domains.append(sum(slots[j][a] for a in choices))
+            domains.append(sum(1 << slots[j][a] for a in choices))
+        if gpu.packed:
+            holes = (1 << holes.bit_count()) - 1
         hole_words = [(holes >> (64 * w)) & LOW64 for w in range(words)]
         states.extend(hole_words)
         states.extend(domain & LOW64 for domain in domains)
@@ -378,14 +434,21 @@ def main():
     parser.add_argument("--peer-ledger", type=Path, action="append", default=[],
                         help="read append-only CPU results for this same set of roots")
     parser.add_argument("--nvrtc", help="path to the NVIDIA runtime compiler library")
+    parser.add_argument("--canonical", action="store_true",
+                        help="reduce roots by global dominance and reflection (left mode, 8..16 forks)")
     edge = parser.add_mutually_exclusive_group()
     edge.add_argument("--island", action="store_true", help="require both neighboring cells to be unhit")
     edge.add_argument("--free", action="store_true", help="allow either state at both boundaries")
     args = parser.parse_args()
-    if not (4 <= args.forks <= 12 and 1 <= args.length <= 768 and 1 <= args.batch <= 65536
+    if not (4 <= args.forks <= 16 and 1 <= args.length <= 1152 and 1 <= args.batch <= 65536
             and 1 <= args.root_batch <= 8192):
-        parser.error("supported ranges: 4..12 forks, 1..768 cells, batches of 1..65536")
+        parser.error("supported ranges: 4..16 forks, 1..1152 cells, batches of 1..65536")
+    # Period 97 fits in the three 32-lane phase groups after excluding -1.
+    if args.free and args.forks == 16:
+        parser.error("--free supports at most 15 forks (96 phases per pass)")
     mode = "both" if args.island else "free" if args.free else "left"
+    if args.canonical and (mode != "left" or args.forks < 8 or args.peer_ledger):
+        parser.error("--canonical needs 8..16 forks, left mode and no CPU peer ledger")
     if args.peer_ledger and mode == "free":
         parser.error("--peer-ledger requires the left neighboring cell to be unhit")
     periods = [6*i + sign for i in range(1, args.forks+1) for sign in (-1, 1)]
@@ -405,7 +468,10 @@ def main():
     if args.island:
         reflection = [[(args.length - 1 - a - d) % p for a in range(p)]
                       for p, d in zip(periods, gaps)]
-    roots = base_configurations(args.length, fixed, allowed, hit_masks, reflection)
+    if args.canonical:
+        roots = canonical_roots(args.length, fixed, allowed, hit_masks)
+    else:
+        roots = base_configurations(args.length, fixed, allowed, hit_masks, reflection)
     shared = [j for j in tail if len(allowed[j]) <= 64]
     wide = [j for j in tail if len(allowed[j]) > 64]
     # Keep the same root indices as the CPU ledger; sort ties retain their enumeration order.
@@ -413,6 +479,8 @@ def main():
     peers = [PeerLedger(path, args.forks, args.length, mode, roots, periods, gaps, fixed)
              for path in args.peer_ledger]
     signature = dict(forks=args.forks, length=args.length, mode=mode, roots=len(roots))
+    if args.canonical:
+        signature["canonical"] = True
     if args.peer_ledger:
         # A combined checkpoint can include roots proved by the CPU. Keep it
         # distinct from an independent GPU-only proof and require the same ledgers on resume.
@@ -442,9 +510,23 @@ def main():
             end = min(offset + args.root_batch, len(roots))
             chunk = [roots[i] for i in range(offset, end) if i not in exhausted]
             if result is None and chunk:
-                if gpu is None:
-                    gpu = Cuda((args.length + 63)//64, len(tail), args.length, args.nvrtc, len(wide))
+                full_words = (args.length + 63) // 64
+                holes = max(h.bit_count() for h, _ in chunk)
+                packed_words = max(1, (holes + 63) // 64)
                 while True:
+                    # Packed roots save seven words per removed block of 64
+                    # cells in every state, at the cost of a table per root.
+                    # Use shared tables for large root groups and small batches.
+                    packed = (args.forks >= 11 and args.root_batch <= 128
+                              and packed_words < full_words and batch >= 32 * args.root_batch)
+                    words = packed_words if packed else full_words
+                    # Roots are ordered by hole count, so recompilation is rare.
+                    if gpu is not None and gpu.words != words:
+                        gpu.close()
+                        gpu = None
+                    if gpu is None:
+                        width = words * 64 if packed else args.length
+                        gpu = Cuda(words, len(tail), width, args.nvrtc, len(wide), packed)
                     try:
                         result, count = search_partition(gpu, args.length, periods, gaps, fixed,
                                                          shared, wide, chunk, allowed, hit_masks,

@@ -165,7 +165,7 @@ footer { padding: 14px 0 28px; color: var(--muted); font-size: 13px }
         <label>k<select id="k"></select></label>
         <button id="next" aria-label="Следующее k">›</button>
       </div>
-      <label>Вариант<select id="variant"></select></label>
+      <label id="variantLabel">Вариант<select id="variant"></select></label>
     </div>
     <div class="block">
       <div class="row">
@@ -222,7 +222,7 @@ footer { padding: 14px 0 28px; color: var(--muted); font-size: 13px }
     <p>В <b>W</b> оба периода каждой вилки получают один центр. В <b>C</b> их можно разделить. Индекс ₂ или ₃ задаёт предел числа центров. В столбце <b>C</b> без индекса у всех периодов общий центр.</p>
     <div class="scroll"><table id="overview"></table></div>
     <p>Выберите число, чтобы открыть расстановку. Прочерк означает, что записи нет. Точность относится к длине отрезка. Список примеров не исчерпывает все возможные расстановки.</p>
-    <p>В M для каждого набора фаз выбрана запись с наименьшим числом центров. Например, для M(13) достаточно трёх центров, если разделить некоторые пары периодов.</p>
+    <p>В M сначала показана запись с наименьшим числом центров для выбранных фаз. В меню «Вариант» можно сравнить группировки и другие наборы фаз, если они есть.</p>
   </section>
 </main>
 <footer>Для M фазы свободны. Для C все периоды имеют общий центр. Для Q оставлены отдельные проходы с простыми периодами, для P — только вилки с двумя простыми периодами. Число k сохраняет исходную нумерацию вилок.</footer>
@@ -291,6 +291,12 @@ for (const k of ks) {
   }
 }
 const indexOfFork = q => Math.floor((q+1)/6);
+function variantName(entry, index, choices) {
+  if (!entry.scheme) return (index+1)+" · "+entry.label;
+  const count = String(entry.centers.length).replace(/\d/g, d => "₀₁₂₃₄₅₆₇₈₉"[d]);
+  const prefix = choices.length > 2 ? entry.phaseSet+" · " : "";
+  return prefix+entry.scheme+count+" · "+entry.label;
+}
 function origin(r) {
   const gcd = (a,b) => b === 0n ? a : gcd(b,a%b);
   const centers = r.centers.map(c => {
@@ -317,7 +323,8 @@ function choose(m,k,v=0) {
   $("k").value = k;
   $("prev").disabled = k === available[0];
   $("next").disabled = k === available.at(-1);
-  $("variant").replaceChildren(...choices.map((r,j) => new Option((j+1)+" · "+r.label,j)));
+  $("variantLabel").hidden = choices.length === 1;
+  $("variant").replaceChildren(...choices.map((r,j) => new Option(variantName(r,j,choices),j)));
   $("variant").value = v;
   $("variant").disabled = choices.length === 1;
   summary.querySelector(".selected")?.classList.remove("selected");
@@ -337,7 +344,12 @@ function choose(m,k,v=0) {
   $("status").textContent = current.exact ? "Точный максимум" : "Нижняя граница";
   $("start").textContent = current.start;
   $("note").textContent = current.label;
-  if (m === "W2" || m === "W3") {
+  if (entry.scheme) {
+    const paired = choices.find(r => r.phaseSet === entry.phaseSet && r.scheme !== entry.scheme);
+    $("note").textContent = entry.reversedOrder || paired.reversedOrder
+      ? "Одна расстановка в двух группировках. Для компактной записи меняется направление отсчёта клеток."
+      : "В обоих вариантах группировки фазы совпадают. Меняется распределение периодов по центрам.";
+  } else if (m === "W2" || m === "W3") {
     $("note").textContent = "Каждой вилке назначается один центр сразу для двух её периодов.";
   } else if (m === "C2" || m === "C3") {
     const owner = new Map(current.centers.flatMap((c,j) => c.periods.map(q => [q,j])));
@@ -407,7 +419,13 @@ function openRecord() {
 }
 $("model").onchange = e => choose(e.target.value,current.k);
 $("k").onchange = e => choose(model,Number(e.target.value));
-$("variant").onchange = e => choose(model,current.k,Number(e.target.value));
+$("variant").onchange = e => {
+  const before = current, x = selected;
+  choose(model,current.k,Number(e.target.value));
+  if (before.phaseSet && before.phaseSet === current.phaseSet) {
+    inspect(Boolean(before.reversedOrder) === Boolean(current.reversedOrder) ? x : current.length-1-x);
+  }
+};
 $("compact").onchange = $("zero").onchange = () => {
   const x = selected;
   choose(model,current.k,Number($("variant").value));

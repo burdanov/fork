@@ -267,8 +267,10 @@ def minimize(rows):
     return rows
 
 
-def catalog(rows):
-    """Keep distinct M witnesses, choosing the fewest centers up to reflection."""
+def catalog(rows, *, album=False):
+    """Keep one M record per phase vector, plus whole-fork choices in the album."""
+    from check_center_spans import split_row
+
     examples = {}
     for r in rows:
         if r["models"] != ["M"]:
@@ -277,15 +279,30 @@ def catalog(rows):
         reflected = tuple((r["length"]-1-a-2*i) % q
                           for (q, i), a in zip(passes(r["k"]), phases))
         key = r["k"], r["length"], min(phases, reflected)
-        if key not in examples or len(r["centers"]) < len(examples[key]["centers"]):
-            examples[key] = r
+        examples.setdefault(key, []).append(r)
     counts = Counter()
-    for r in examples.values():
+    extra = []
+    for group in examples.values():
+        r = min(group, key=lambda row: len(row["centers"]))
         k = r["k"]
         if len(centers(r["phases"], True)) != len(r["centers"]):
             raise ValueError(f"nonminimal center count for M({k})")
         counts[k] += 1
-        yield dict(r, variant=counts[k])
+        first = dict(r, variant=counts[k])
+        if album and len(group) > 1:
+            whole = next(row for row in group if row is not r)
+            n = len(whole["centers"])
+            if (len(group) != 2 or n <= len(r["centers"]) or split_row(whole)
+                    or len(centers(whole["phases"])) != n):
+                raise ValueError(f"unexpected whole-fork assignment for M({k})")
+            first.update(phaseSet=counts[k], scheme="C")
+            extra.append(dict(whole, phaseSet=counts[k], scheme="W",
+                              label="Целые вилки", reversedOrder=whole["phases"] != r["phases"]))
+        yield first
+    # Append alternatives so existing links to other witnesses keep their indices.
+    for r in extra:
+        counts[r["k"]] += 1
+        yield dict(r, variant=counts[r["k"]])
     yield from (r for r in rows if r["models"] != ["M"])
 
 
@@ -419,14 +436,16 @@ def main():
     parser.add_argument("--check", action="store_true", help="check the saved files without writing")
     args = parser.parse_args()
     # Source coordinates are needed only to verify the normalization.
-    rows = [{key: value for key, value in row.items()
-             if key not in {"reflected", "source_start", "source_phases"}}
-            for row in catalog(minimize(build()))]
+    placements = [{key: value for key, value in row.items()
+                   if key not in {"reflected", "source_start", "source_phases"}}
+                  for row in minimize(build())]
+    rows = list(catalog(placements))
+    album = list(catalog(placements, album=True))
     template = Path(__file__).with_name("center_catalog.html.in").read_text(encoding="utf-8")
     if template.count("PLACEHOLDER_RECORDS") != 1:
         raise ValueError("the HTML template needs exactly one data placeholder")
     raw = json.dumps(rows, ensure_ascii=False, indent=2)
-    embedded = json.dumps(rows, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
+    embedded = json.dumps(album, ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     files = {
         DATA / "center_records.json": raw + "\n",
         DATA / "centers_zero.txt": zero_text(rows),
